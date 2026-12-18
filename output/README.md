@@ -1,0 +1,48 @@
+# `output/` 复现产物目录说明
+
+本目录存放 `python run.py`（及 `Rscript reestimate.R`）生成的全部最终图表、核心回归数据表、敏感性诊断表、研究复现报告 PDF 以及本地交互式参数对照页。
+
+---
+
+## 目录结构与产物清单
+
+```text
+output/
+├── pdf/
+│   └── 图1与表1_复现报告.pdf          # 6页出版级矢量复现报告（含主结果、敏感性、去重审计与分母检验）
+├── 图1与表1_参数对照.html              # 离线交互式网页，支持切换 384 组去重设定实时对比表 1 与图 1
+├── figures/                           # 矢量与高清位图（均提供 .png 与 .svg 双格式）
+│   ├── figure1.{png,svg}              # 主方案复现图 1
+│   ├── figure1_comparison.{png,svg}   # 复现图 1 与论文原图叠加对比
+│   ├── figure1_published.{png,svg}    # 论文原图数字化重绘对照
+│   ├── figure1_class_audit.{png,svg}  # 多份额/分级基金重复计入审计示意
+│   └── table1.{png,svg}               # 主方案表 1 排版图
+├── tables/                            # 核心结果与主回归样本数据
+│   ├── sample_3000.{csv,parquet}      # 最终用于表 1 与图 1 的 3,000 行标准样本
+│   ├── table1.{csv,tex}               # 表 1 数值表与 LaTeX 源码
+│   ├── figure1_points.csv             # 图 1 的 20 个分组散点数据
+│   ├── figure1_curves.csv             # 图 1 左右两侧局部三次多项式曲线坐标
+│   └── summary.json                   # 核心复现指标机器可读摘要
+└── diagnostics/                       # 34 份全维度审计与敏感性试验明细
+    ├── specification_grid.csv.gz      # 18,240 组清洗/排序/持股设定全网格结果
+    ├── explorer_comparison.csv        # 384 组去重设定对比明细
+    ├── explorer_summary.csv           # 按分子/分母口径汇总的显著性与误差统计
+    ├── exploratory_matches.csv        # 与论文表 1 六系数最接近的 Top 方案清单
+    ├── table1_R.csv                   # R 语言 rdrobust 独立复算结果（交叉验证）
+    ├── cases.csv                      # 基准及关键对照方案的完整回归输出（含常规与稳健 SE）
+    ├── moments.csv                    # 带宽 ±44 下表 2 矩条件核对
+    ├── bandwidth_sweep.csv            # 带宽敏感性扫描
+    ├── omit_one_period.csv            # 15 期逐期剔除（留一法）稳健性检验
+    ├── appendix9_check.csv            # 对应论文附表 9（0/1/2 阶多项式）复算对比
+    ├── denominator_*.csv              # 自由流通股本分母专项检验与缺失明细
+    └── shared_position.csv / fund_status.csv / ranking_grid.csv / holding_grid.csv 等
+```
+
+---
+
+## 阅读建议
+
+1. **快速了解全貌**：直接打开 [pdf/图1与表1_复现报告.pdf](pdf/图1与表1_复现报告.pdf)。
+2. **交互式探索参数影响**：在浏览器中打开 [图1与表1_参数对照.html](图1与表1_参数对照.html)。
+3. **核对具体回归样本与系数**：查看 `tables/sample_3000.csv`、`tables/table1.csv` 以及 `diagnostics/table1_R.csv`。
+4. **检索最接近论文原值的口径**：分析 `diagnostics/exploratory_matches.csv` 与 `diagnostics/specification_grid.csv.gz`。

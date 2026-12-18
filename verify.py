@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""只用标准库重算图表。无须加载项目代码、估计库、原文系数或已存的线性权重。"""
+import csv
+from collections import defaultdict
+from math import erfc, fsum, isclose, log, sqrt
+from pathlib import Path
+from statistics import mean
+
+HERE = Path(__file__).resolve().parent / 'output' / 'tables'
+
+
+def read(name):
+    with (HERE / name).open(encoding='utf-8-sig', newline='') as f:
+        return list(csv.DictReader(f))
+
+
+def check(a, b, label):
+    if not isclose(float(a), float(b), rel_tol=2e-8, abs_tol=2e-8):
+        raise ValueError(f'{label} 核对失败。计算值 {a}，存档值 {b}')
+
+
+def dot(a, b):
+    return fsum(x * y for x, y in zip(a, b))
+
+
+def solve(A, b):
+    """用带部分选主元的消元法解本样本中的小型满秩方程组。"""
+    m = [list(row) + [t] for row, t in zip(A, b)]
+    k = len(b)
+    for i in range(k):
+        j = max(range(i, k), key=lambda j: abs(m[j][i]))
+        m[i], m[j] = m[j], m[i]
+        p = m[i][i]
+        if abs(p) < 1e-12:
+            raise ValueError('设计矩阵不满秩')
+        m[i] = [v / p for v in m[i]]
+        for j in range(k):
+            if j != i:
+                p = m[j][i]
+                m[j] = [u - p*v for u, v in zip(m[j], m[i])]
+    return [row[-1] for row in m]
+
+
+def wls(X, weights, *ys):
+    cols = list(zip(*X))
+    weighted = [[v*w for v, w in zip(col, weights)] for col in cols]
+    G = [[dot(c, d) for d in cols] for c in weighted]
+    return G, [solve(G, [dot(c, y) for c in weighted]) for y in ys]
+
+
+def powers(t):
+    return [1., t, t*t, t*t*t]
+
+
+def observations():
+    rows = read('sample_3000.csv')
+    check(len(rows), 3000, '总行数')
+    check(len({(r['period'], r['symbol']) for r in rows}), len(rows), '唯一股票期')
+    groups = defaultdict(list)
+    for r in rows:
+        groups[r['period']].append(r)
+    check(len(groups), 15, '报告期数')
+    for period, group in groups.items():
+        check(len(group), 200, period)
+        for k, r in enumerate(sorted(group, key=lambda s: -float(s['mv'])), 201):
+            check(k, r['rank'], '市值顺序')
+            r['x'] = 300 - k
+            r['T'] = int(k <= 300)
+            r['D'] = int(r['index_code'] == '399300.SZ')
+            r['Y'] = 100 * float(r['unique_passive']) / float(r['total'])
+            r['bin'] = 1 + (k - 201)//10
+            check(r['D'], r['csi300'], '成分归属')
+            check(r['Y'], r['holding'], '持股比例')
+    return rows, sorted(groups)
+
+
+def figure(rows):
+    dots = read('figure1_points.csv')
+    lines = read('figure1_curves.csv')
+    check(len(dots), 20, '图点数')
+    check(len(lines), 602, '曲线坐标数')
+    for j, pt in enumerate(dots, 1):
+        ys = [r['Y'] for r in rows if r['bin'] == j]
+        check(len(ys), 150, f'第 {j} 组人数')
+        check(mean(ys), pt['base'], f'第 {j} 组均值')
+        check((-99 + (j-.5)*9.9) if j <= 10 else (j-10.5)*10, pt['x'], '组中点')
+    jump = 0
+    for tag in ('left', 'right'):
+        sub = [r for r in rows if r['T'] == int(tag == 'left')]
+        t = [-r['x']/100 for r in sub]
+        _, (beta,) = wls([powers(x) for x in t], [1-abs(x) for x in t], [r['Y'] for r in sub])
+        curve = [r for r in lines if r['side'] == tag]
+        check(len(curve), 301, tag)
+        for point in curve:
+            check(dot(powers(float(point['x'])/100), beta), point['base'], tag)
+        jump += beta[0] * (1 if tag == 'left' else -1)
+    print(f'图 1    20 个图点、602 个拟合坐标通过核对，左减右为 {jump:.6f} 个百分点。')
+
+
+def table(rows, periods, target):
+    """加权最小二乘估计两条方程，再按照 rdrobust 的常规 CR1 约定分侧聚类。"""
+    col, h = int(target['col']), float(target['h'])
+    sub = [r for r in rows if abs(r['x']) < h]
+    check(len(sub), target['eff_n'], '正核权重行数')
+    X, w, D, Y = [], [], [], []
+    for r in sub:
+        u = r['x'] / h
+        t = r['T']
+        z = powers(u) + [t*v for v in powers(u)]
+        if col >= 2:
+            z += powers(log(float(r['mv']))-24)[1:] + [log(float(r['float_lag']))-24]
+        if col == 3:
+            z += [int(r['period'] == p) for p in periods[1:]]
+        X.append(z)
+        w.append(1-abs(u))
+        D.append(r['D'])
+        Y.append(r['Y'])
+    G, (bd, by) = wls(X, w, D, Y)
+    A, RF = bd[4], by[4]
+    B = RF / A
+    # 对比整条导出权重。它们不参与上面的回归。
+    if target['rule'] == 'fixed':
+        a = solve(G, [int(i == 4) for i in range(len(G))])
+        for i, r in enumerate(sub):
+            check(w[i]*dot(X[i], a), r[f'weight{col}'], '固定带宽的等效权重')
+    vA = vB = 0.
+    for side in (0, 1):
+        ids = [i for i, r in enumerate(sub) if r['T'] == side]
+        # 共同控制项已经进入残差，方差核使用各侧三次局部多项式的截距权重。
+        H, _ = wls([X[i][:4] for i in ids], [w[i] for i in ids])
+        s = solve(H, [1, 0, 0, 0])
+        gA, gB = defaultdict(float), defaultdict(float)
+        for i in ids:
+            firm = sub[i]['symbol']
+            influence = w[i]*dot(X[i][:4], s)
+            ed, ey = D[i]-dot(X[i], bd), Y[i]-dot(X[i], by)
+            gA[firm] += influence*ed
+            gB[firm] += influence*(ey-B*ed)/A
+        # rdrobust 2.1.2 的 CR1 自由度校正按估计窗与偏差校正窗的并集计数。
+        # h 之外的观测权重仍为零。固定带宽时 b = h。
+        window = max(h, float(target['b']))
+        units = [r['symbol'] for r in rows if abs(r['x']) < window and r['T'] == side]
+        n, g = len(units), len(set(units))
+        correction = (n-1)/(n-4)*g/(g-1)
+        vA += correction*dot(gA.values(), gA.values())
+        vB += correction*dot(gB.values(), gB.values())
+    check(RF, target['RF'], '简约式')
+    for name, coef, se in (('A', A, sqrt(vA)), ('B', B, sqrt(vB))):
+        z = coef/se
+        for suffix, value in [('',coef), ('_se',se), ('_z',z), ('_p',erfc(abs(z)/sqrt(2))),
+                              ('_lo',coef-1.95996398454*se), ('_hi',coef+1.95996398454*se)]:
+            check(value, target[name+suffix], name+suffix)
+    print(f"表 1    {target['rule']}  ({col})  h={h:.3f}  A={A:.4f}  z={A/sqrt(vA):.4f}  "
+          f"B={B:.4f}  z={B/sqrt(vB):.4f}")
+
+
+if __name__ == '__main__':
+    data, periods = observations()
+    figure(data)
+    records = read('table1.csv')
+    check(len(records), 6, '带宽与列的组合数')
+    for record in records:
+        table(data, periods, record)
+    print('核验通过。带宽直接取自结果文件，带宽选择和偏差校正可用 run.py 重估。')

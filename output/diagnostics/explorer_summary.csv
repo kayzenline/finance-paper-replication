@@ -1,0 +1,9 @@
+num,den,settings,A3_positive_p05,B3_positive_p05,both3_positive_p05,all6_positive_p05,min_B3_p,min_six_mape
+unique_broad,ashares,48,30,14,14,2,0.0312280575003,0.154287258141
+unique_broad,freefloat,48,29,18,18,14,0.0195439319434,0.0213236361201
+unique_broad,total,48,30,1,1,0,0.0497061756552,0.198201027089
+unique_broad,tradable,48,30,6,6,0,0.0466494321161,0.105338387322
+unique_passive,ashares,48,30,9,9,0,0.0345163190287,0.183015266421
+unique_passive,freefloat,48,29,18,18,10,0.0224731852425,0.0206465923644
+unique_passive,total,48,30,0,0,0,0.0548204287007,0.224320355523
+unique_passive,tradable,48,30,0,0,0,0.0507974592932,0.142283654344

@@ -1,0 +1,4 @@
+-r requirements.txt
+# Needed only for re-downloading the original HDF5 quote files.
+h5py==3.16.0
+baostock==0.9.4
