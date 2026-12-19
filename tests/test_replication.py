@@ -97,6 +97,32 @@ class Reproduction(unittest.TestCase):
         with patch.object(verify, "read", return_value=rows), self.assertRaisesRegex(ValueError, "持股比例"):
             verify.observations()
 
+    def test_tradable_source_crosscheck(self):
+        audit = read_diag("tradable_source.csv")
+        self.assertEqual(len(audit), len(self.rows))
+        self.assertEqual(sum(r["over_1pct"]=="True" for r in audit), 194)
+        self.assertEqual(sum(r["over_issued_1bp"]=="True" for r in audit), 1)
+        alt = []
+        for obs, r in zip(self.rows, audit):
+            for name in ("period","symbol","rank","share_event_date","tradable","unique_passive"):
+                self.assertEqual(r[name], obs[name])
+            implied = float(r["ts_float"])
+            self.assertGreater(implied, 0)
+            gap = 100*(implied/float(obs["tradable"])-1)
+            self.assertAlmostEqual(gap, float(r["gap_pct"]), places=8)
+            self.assertEqual(abs(gap)>1, r["over_1pct"]=="True")
+            self.assertEqual(implied>float(obs["ashares"])*1.0001, r["over_issued_1bp"]=="True")
+            y = 100*float(obs["unique_passive"])/implied
+            self.assertAlmostEqual(y, float(r["holding_implied"]), places=8)
+            alt.append(dict(obs,Y=y))
+        fits = [r for r in read_diag("reported_field_check.csv") if r["field"]=="holding_implied"]
+        self.assertEqual([r["col"] for r in fits], ["1","2","3"])
+        for fit in fits:
+            self.assertEqual(fit["den"],"ts_float")
+            with contextlib.redirect_stdout(io.StringIO()):
+                verify.table(alt, self.periods, fit, verbose=False)
+        self.assertAlmostEqual(float(fits[-1]["B"]), 1.4874, places=4)
+
     def test_table_from_shares(self):
         self.assertEqual({(r["rule"], r["col"]) for r in self.estimates},
                          set(product(["fixed", "mserd"], ["1", "2", "3"])))

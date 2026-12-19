@@ -36,7 +36,7 @@
 | 论文格式的图表 | [图 1](output/figures/figure1.png) · [对照图](output/figures/figure1_comparison.png) · [表 1](output/figures/table1.png) · [矢量图](output/figures/) · [LaTeX 表格](output/tables/table1.tex) |
 | 复核数据和估计值 | [Excel 工作簿](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/results.xlsx) · [3,000 行样本](output/tables/sample_3000.csv) · [分组点](output/tables/figure1_points.csv) · [回归结果](output/tables/table1.csv) |
 | 更换参数 | [下载离线交互页](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/parameters.html) 后用浏览器打开 · [384 组估计](output/diagnostics/explorer_comparison.csv) · [18,240 组筛查](output/diagnostics/specification_grid.csv.gz) |
-| 追溯差异 | [分母检验](output/diagnostics/denominator_check.csv) · [逐期剔除](output/diagnostics/omit_one_period.csv) · [R 独立复算](output/diagnostics/table1_R.csv) · [全部结果目录](output/README.md) |
+| 追溯差异 | [流通股数核对](output/diagnostics/tradable_source.csv) · [分母检验](output/diagnostics/denominator_check.csv) · [逐期剔除](output/diagnostics/omit_one_period.csv) · [R 独立复算](output/diagnostics/table1_R.csv) · [全部结果目录](output/README.md) |
 
 ## 快速复现
 

@@ -27,7 +27,7 @@ output/
 │   ├── figure1_points.csv             # 图 1 的 20 个分组散点数据
 │   ├── figure1_curves.csv             # 图 1 左右两侧局部三次多项式曲线坐标
 │   └── summary.json                   # 核心复现指标机器可读摘要
-└── diagnostics/                       # 35 份全维度审计与敏感性试验明细
+└── diagnostics/                       # 36 份核验和敏感性试验明细
     ├── specification_grid.csv.gz      # 18,240 组清洗/排序/持股设定全网格结果
     ├── explorer_comparison.csv        # 384 组去重设定对比明细
     ├── explorer_summary.csv           # 按分子/分母口径汇总的显著性与误差统计
@@ -40,7 +40,8 @@ output/
     ├── appendix9_check.csv            # 对应论文附表 9（0/1/2 阶多项式）复算对比
     ├── denominator_paired.csv         # 三对分母、三列回归，同样本估计差及公司聚类区间
     ├── denominator_check.csv          # 252 个分母及缺失处理对照
-    ├── reported_field_check.csv       # 持股股数、披露比例、持仓市值三种计算方法的估计
+    ├── tradable_source.csv            # 3,000 行期末流通股数与行情反推值的差异
+    ├── reported_field_check.csv       # 持股数、披露比例、持仓市值与反推流通股数的估计
     ├── reported_field_exceptions.csv  # 比例或折算价格异常的 48 条主样本记录
     └── shared_position.csv / fund_status.csv / ranking_grid.csv / holding_grid.csv 等
 ```

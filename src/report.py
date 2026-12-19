@@ -176,11 +176,11 @@ def fourth(c,d):
         rows.append([name,*[nfmt(m[k]) for k in ('mean44','sd44','min44','max44')]])
     y=matrix(c,513,['持股口径','均值','标准差','最小值','最大值'],rows,[192,76,76,76,83],hh=21,rh=20.5,fs=9.2,em=(2,))
     note(c,y+19,['换分母后持股均值向原文靠近，离散程度和最大值仍明显偏低。分母变化只能解释部分差距。'],9.15)
-    section(c,673,'持股比例的独立核对','以持股数量为主，披露比例和持仓市值作对照')
+    section(c,673,'持股比例与流通股数的交叉核对','固定样本和原文带宽，比较第（3）列 B')
     r=pd.read_csv(DIAG/'reported_field_check.csv').query('col==3').set_index('field')
     note(c,697,[f'逐笔加总数据商披露的占流通股比例，所得 B 为 {r.loc["p_em_float","B"]:.4f}。以持仓市值除以期末流通市值，B 为 {r.loc["valuation","B"]:.4f}。',
-        f'3,000 条记录均有有效流通股数，其中 {int(r.loc["holding","ratio_flags"])} 条按股数计算的比例与披露比例之差超过 0.001 个百分点。所有记录',
-        '都按报告期末或之前最近一次生效的股本变动核对。可用逐股样本的 share_event_date 字段追溯。'],9.15,16.5)
+        f'另用第二套行情的流通市值和收盘价反推股数，有 {int(r.loc["holding","share_flags"])} 条与股本记录相差超过 1%。用反推股数作分母，',
+        f'B 为 {r.loc["holding_implied","B"]:.4f}。反推值会受停牌、舍入和登记时点影响，主方案仍用报告日或之前最近的股本变动记录。'],9.15,16.5)
     line(c,L,752,R,752,RULE,.5)
     note(c,772,['表内差值按未舍入数值计算。配对估计及置信区间见 output/diagnostics/denominator_paired.csv。'],8.85)
     end(c)

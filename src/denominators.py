@@ -1,7 +1,7 @@
-"""Separate sensitivity to a different estimand: shares held / free-float shares.
+"""Audit dated share counts, cross-check sources and compare ownership denominators.
 
-Every position stays de-duplicated. Keep an explicit missingness audit. Full-sample
-variants use a clearly labelled tradable-share fallback, not an unobserved free float.
+Positions stay de-duplicated. The free-float experiment separately flags missing or
+inconsistent shares and any use of listed tradable shares as a fallback.
 """
 import numpy as np
 import pandas as pd
@@ -52,7 +52,7 @@ def assess(u, cases):
 
 
 def audit_reported_fields(a):
-    """Verify the share event as of each report and compare two measures on the same basis."""
+    """Verify the as-of share record and cross-check positions and share denominators."""
     from model import plot_stats
     fields = ['period','symbol','code','rank','total','ashares','tradable','unique_passive',
               'holding','p_em_float','p_historical_em','p_value','report_price']
@@ -85,12 +85,26 @@ def audit_reported_fields(a):
     q['ratio_flag'] = q.pct_gap.abs().gt(.001)
     q['price_flag'] = q.price_gap.abs().gt(.005)
     q[q.price_flag|q.ratio_flag].to_csv(DIAG/'reported_field_exceptions.csv',index=False,encoding='utf-8-sig',float_format='%.12g')
+    # The secondary archive reports circulating market value and price, not
+    # registered share counts. Retain raw differences (including rounding and
+    # stale observations) as sensitivity diagnostics, never to replace the base.
+    audit = q[['period','symbol','rank','share_event_date','ashares','tradable','unique_passive','holding']].copy()
+    audit['ts_float'] = a.ts_float
+    assert np.isfinite(audit.ts_float).all() and audit.ts_float.gt(0).all()
+    audit['gap_pct'] = 100*(audit.ts_float/audit.tradable-1)
+    audit['over_1pct'] = audit.gap_pct.abs().gt(1)
+    audit['over_issued_1bp'] = audit.ts_float.gt(audit.ashares*1.0001)
+    audit['holding_implied'] = 100*audit.unique_passive/audit.ts_float
+    audit.to_csv(DIAG/'tradable_source.csv',index=False,encoding='utf-8-sig',float_format='%.12g')
+    q['holding_implied'] = audit.holding_implied
     estimates = []
-    for field in ['holding','p_em_float','valuation']:
+    for field in ['holding','p_em_float','valuation','holding_implied']:
         t = a.assign(holding=q[field])
         _, _, figure = plot_stats(t)
         for j, bandwidth in H.items():
-            estimates.append(dict(field=field,den='tradable',ratio_flags=int(q.ratio_flag.sum()),
+            den = 'ts_float' if field == 'holding_implied' else 'tradable'
+            estimates.append(dict(field=field,den=den,ratio_flags=int(q.ratio_flag.sum()),
+                                  share_flags=int(audit.over_1pct.sum()),
                                   price_flags=int(q.price_flag.sum()),**figure,**rd(t,j,h=bandwidth)))
     pd.DataFrame(estimates).to_csv(DIAG/'reported_field_check.csv',index=False,encoding='utf-8-sig',float_format='%.12g')
     return q.share_event_date
