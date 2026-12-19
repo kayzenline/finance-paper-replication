@@ -1,51 +1,53 @@
 # 指数基金是否稳定了股价？｜图 1 与表 1 复现
 
-[完整复现包](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.0.0/finance-paper-replication-v1.0.0.zip) · [仅下载结果](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.0.0/finance-paper-results-v1.0.0.zip) · [阅读报告](output/pdf/图1与表1_复现报告.pdf) · [复现流程与参数](docs/复现步骤与参数.md) · [数据来源](docs/数据来源与核验.md)
+[完整复现包](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/finance-paper-replication-v1.1.0.zip) · [仅下载结果](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/finance-paper-results-v1.1.0.zip) · [阅读报告](output/pdf/图1与表1_复现报告.pdf) · [复现流程与参数](docs/复现步骤与参数.md) · [数据来源](docs/数据来源与核验.md)
 
 跨过市值排名第 300 名的门槛后，股票入选沪深 300 的概率和指数基金持股比例怎样变化？本项目用公开数据复算申宇、王博煊、杨青青、毛希林（2026）在《金融研究》发表的[《指数基金是否稳定了股价？——来自断点回归的证据》](http://www.jryj.org.cn/CN/abstract/abstract1584.shtml)第 194 页的图 1 和表 1。
 
-**复现了断点方向和入选概率上升，未复现原文持股效应的大小及 5% 显著性。** 按总股本计算，表 1 第（3）列估计入选沪深 300 对持股比例的影响为 **0.9855 个百分点**，原文为 **4.9596 个百分点**。图 1 和表 1 只检验入选与持股的关系，无法单独判断股价是否更稳定。
+**以报告期末流通 A 股股数为分母，表 1 面板 B 第（3）列估计为 1.4831 个百分点**，双侧 p = 0.0703，95% 置信区间为 [−0.1229, 3.0891]。方向与原文一致，未重现原文的 4.9596 个百分点和 5% 显著性。图 1 和表 1 只检验入选与持股的关系，无法单独判断股价是否更稳定。
+
+本版衡量基金持股相对于可交易 A 股的规模。论文第 192 页没有明确 `Holding%` 使用的股本字段。主方案采用 `100 × 去重被动指数基金持股数 ÷ 期末流通 A 股股数`，保留[上版总股本口径](https://github.com/kayzenline/finance-paper-reproduce/releases/tag/v1.0.0)供同样本比较。自由流通股本另作探索。
 
 ## 查看结果
 
-[![图 1 对照图。论文数字化读数和公开样本估计均在第 300 名处向右下跳，复现的持股水平较低。](output/figures/figure1_comparison.png)](output/figures/figure1_comparison.png)
+[![图 1 的同样本对照。流通 A 股口径的 20 个分组均值高于总股本口径，仍低于论文图中读数。](output/figures/figure1_denominators.png)](output/figures/figure1_denominators.png)
 
-**图 1**　原图的 20 个分组点与复算点的相关系数为 **0.931**，平均绝对误差为 **0.899 个百分点**。断点两侧拟合值之差为 0.1758 个百分点，原图读数约为 0.260 个百分点。原图坐标只用于对照。
+**图 1**　换用流通 A 股后，断点左、右两侧的拟合值为 1.7973% 和 1.5653%。落差由 0.1758 增至 **0.2320 个百分点**，原图读数约为 0.2601。20 个分组点的平均绝对误差从 0.8989 降到 0.5120 个百分点，相关系数从 0.931 降到 0.875。[原图读数](output/figures/figure1_comparison.png)只用于对照。
 
 **表 1**　A 表示入选概率的变化，B 表示入选对持股比例的估计影响，单位为百分点。以下各列使用论文公布的带宽，括号内列号与原文相同。
 
-| 估计项 | 原文 | 基准复现 | 探索性对照 |
-|:---|---:|---:|---:|
-| A（1） | 0.2523 | 0.4083 | 0.2490 |
-| A（2） | 0.2639 | 0.3869 | 0.2572 |
-| A（3） | 0.2601 | 0.3922 | 0.2604 |
-| B（1） | 5.2279 | 1.0827 | 5.3161 |
-| B（2） | 4.4330 | 0.9048 | 4.1396 |
-| **B（3）** | **4.9596** | **0.9855** | **4.9632** |
-| B（3）双侧 p 值 | < 0.05 | 0.1115 | 0.0888 |
-| 窗口内观测数 | 3,000 | 3,000 | 2,940 |
+| 估计项 | 原文 | 流通 A 股（主方案） | A 股总股本 | 公司总股本（旧版） |
+|:---|---:|---:|---:|---:|
+| A（1） | 0.2523 | 0.4083 | 0.4083 | 0.4083 |
+| A（2） | 0.2639 | 0.3869 | 0.3869 | 0.3869 |
+| A（3） | 0.2601 | 0.3922 | 0.3922 | 0.3922 |
+| B（1） | 5.2279 | 1.5019 | 1.2997 | 1.0827 |
+| B（2） | 4.4330 | 1.3975 | 1.0731 | 0.9048 |
+| **B（3）** | **4.9596** | **1.4831** | **1.1802** | **0.9855** |
+| B（3）双侧 p 值 | < 0.05 | 0.0703 | 0.0713 | 0.1115 |
+| 窗口内观测数 | 3,000 | 3,000 | 3,000 | 3,000 |
 
-基准复现按基金投资组合去重，以公司总股本作分母。第（3）列有 1,335 条正权重观测，B 的 95% 置信区间为 [−0.2282, 2.1993] 个百分点。
+**只换分母会怎样？** 3,000 条股票期中有 2,309 条流通 A 股股数小于公司总股本。保持持股数、股票、排名、控制项及带宽不变，第（3）列有 1,335 条正权重观测。第一阶段 A 保持不变，B 上升 0.4975 个百分点。按逐股比例差做[配对估计](output/diagnostics/denominator_paired.csv)，该增量的 95% 置信区间为 [−0.2041, 1.1992]，p = 0.1646。
 
 > **为什么 4.9632 只能用于对照？** 该设定从 384 组去重方案中事后筛出。它改用自然日平均市值、断点两侧从 ±1 开始计分、自由流通股本作分母，并剔除 60 条分母无效的记录。六个系数平均绝对相对误差为 2.06%，但样本和持股比例的含义已改变，B（3）仍未达到 5% 显著性。
 
 | 需要的材料 | 入口 |
 |---|---|
-| 论文格式的图表 | [图 1](output/figures/figure1.png) · [表 1](output/figures/table1.png) · [矢量图](output/figures/) · [LaTeX 表格](output/tables/table1.tex) |
-| 复核数据和估计值 | [Excel 工作簿](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.0.0/results.xlsx) · [3,000 行样本](output/tables/sample_3000.csv) · [分组点](output/tables/figure1_points.csv) · [回归结果](output/tables/table1.csv) |
-| 更换参数 | [下载离线交互页](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.0.0/parameters.html) 后用浏览器打开 · [384 组估计](output/diagnostics/explorer_comparison.csv) · [18,240 组筛查](output/diagnostics/specification_grid.csv.gz) |
+| 论文格式的图表 | [图 1](output/figures/figure1.png) · [对照图](output/figures/figure1_comparison.png) · [表 1](output/figures/table1.png) · [矢量图](output/figures/) · [LaTeX 表格](output/tables/table1.tex) |
+| 复核数据和估计值 | [Excel 工作簿](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/results.xlsx) · [3,000 行样本](output/tables/sample_3000.csv) · [分组点](output/tables/figure1_points.csv) · [回归结果](output/tables/table1.csv) |
+| 更换参数 | [下载离线交互页](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/parameters.html) 后用浏览器打开 · [384 组估计](output/diagnostics/explorer_comparison.csv) · [18,240 组筛查](output/diagnostics/specification_grid.csv.gz) |
 | 追溯差异 | [分母检验](output/diagnostics/denominator_check.csv) · [逐期剔除](output/diagnostics/omit_one_period.csv) · [R 独立复算](output/diagnostics/table1_R.csv) · [全部结果目录](output/README.md) |
 
 ## 快速复现
 
-从 [v1.0.0 发布页](https://github.com/kayzenline/finance-paper-reproduce/releases/tag/v1.0.0) 下载完整复现包，解压后进入含 `run.py` 的目录。也可以直接获取同一版源码和数据。
+从 [v1.1.0 发布页](https://github.com/kayzenline/finance-paper-reproduce/releases/tag/v1.1.0) 下载完整复现包，解压后进入含 `run.py` 的目录。也可以直接获取同一版源码和数据。
 
 ```bash
-git clone --depth 1 --branch v1.0.0 https://github.com/kayzenline/finance-paper-reproduce.git
+git clone --depth 1 --branch v1.1.0 https://github.com/kayzenline/finance-paper-reproduce.git
 cd finance-paper-reproduce
 ```
 
-**只核对已发布的结果**　完整包和结果包都可以运行第一条命令，用 Python 标准库从股票持股数、总股本与排名复算图表。第二条命令在完整包或仓库中运行，还会检查输入快照和参数试验。
+**只核对已发布的结果**　完整包和结果包都可以运行第一条命令，用 Python 标准库从逐股持股数、报告期末流通 A 股股数与排名复算图表及分母差异。第二条命令在完整包或仓库中运行，还会检查输入快照和参数试验。
 
 ```bash
 python3 -S verify.py
@@ -68,7 +70,7 @@ python3.12 -m venv .venv
 ## 从成分名单到图表
 
 1. **重建排名。** 合并 2013 年 12 月至 2020 年 12 月的 15 期沪深 300 和中证 500 名单，每期 800 只。按考察期日均 A 股市值降序排列，保留每期第 201–400 名，共 3,000 条观测、730 只股票。
-2. **计算持股。** 按报告期识别被动指数基金，同一组合对同一股票只计一次。以持股数除以报告期末公司总股本，再乘 100。
+2. **计算持股。** 按报告期识别被动指数基金，同一组合对同一股票只计一次。按股票向前查找截至报告日最近的股本变动记录，取流通 A 股股数（`LISTED_A_SHARES`）。用基金持股总数除以该值再乘 100。持仓明细未逐笔标明股份是否受限。
 3. **画图和估计。** 图 1 每侧分 10 组，分别拟合三次曲线。表 1 用模糊断点回归，以排名门槛作为实际入选的工具变量，使用三角核和按公司聚类的标准误。
 4. **核对与试验。** 分别核对论文带宽和自动带宽下的结果。18,240 组筛查包含用于识别重复计入的诊断设定，另有 384 组去重方案可交互查看。两组有重合。
 

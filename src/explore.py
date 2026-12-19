@@ -7,11 +7,11 @@ individual observations, coefficients, significance cutoffs or funds.
 from itertools import product
 import numpy as np
 import pandas as pd
-from model import rank_panel, outcome, wald, compare, H, APP, ARTICLE, DIAG, DER
+from model import PRIMARY, rank_panel, outcome, wald, compare, H, APP, ARTICLE, DIAG, DER
 from prepare import SRC
 from ownership import universe
 
-PRIMARY='mvA30_carry'
+
 CORE=['mv30','mv31','mvA30','mvA31','mv30_carry','mv31_carry','mvA30_carry',
       'mvA31_carry','mv31_ipo6','mvA31_ipo6','mv30_month','mv31_month','mv31_monthavg',
       'mv31_fixed','mv30_fixed','mv_review','mv_oct30','mv_pre12','mv_lag','mv_report','mv_float']
@@ -102,7 +102,8 @@ def grid(u):
     d=output[(output.selection=='pool')&output.boundary.isin(['rank','mid','gap'])]
     # Clearly labelled, post-hoc comparisons. No alteration of PRIMARY.
     rows=[]
-    for label,subset in [('passive_total',d[(d.num=='unique_passive')&(d.den=='total')]),
+    for label,subset in [('passive_tradable',d[(d.num=='unique_passive')&(d.den=='tradable')]),
+            ('passive_total',d[(d.num=='unique_passive')&(d.den=='total')]),
             ('physical_total',d[d.num.isin(['unique_passive','unique_broad'])&(d.den=='total')]),
             ('physical_alternatives',d[d.num.isin(['unique_passive','unique_broad'])]),
             ('diagnostic_only',d[d.diagnostic & (d.den=='total') & d.num.ne('codes_broad')])]:

@@ -14,8 +14,11 @@ ARTICLE=pd.read_csv(REF/'table1.csv').set_index('col')
 REF_FIG=pd.read_csv(REF/'figure1_points.csv')
 APP=pd.read_csv(REF/'appendix9.csv').set_index('p')
 H=ARTICLE.h.to_dict()
+PRIMARY='mvA30_carry'
+HOLDER='unique_passive'
+DENOM='tradable'  # report-end LISTED_A_SHARES, distinct from freefloat and lagged FloatMV
 
-def rank_panel(u,metric='mv30',selection='pool',width=100):
+def rank_panel(u,metric=PRIMARY,selection='pool',width=100):
     """Rank the actual constituent union. Membership itself is the observed treatment."""
     a=u.sort_values(['period',metric,'code'],ascending=[True,False,True]).copy()
     assert a[metric].gt(0).all(),metric
@@ -35,7 +38,7 @@ def rank_panel(u,metric='mv30',selection='pool',width=100):
     a['x_plot']=-a.x
     return a.reset_index(drop=True)
 
-def outcome(a,num='passive',den='total'):
+def outcome(a,num=HOLDER,den=DENOM):
     # percentages in points, never fractions or market-value weights
     a=a.copy()
     if num in ['pct_total_em','pct_float_em']:

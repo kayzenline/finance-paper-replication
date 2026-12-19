@@ -2,6 +2,7 @@
 """只用标准库重算图表。无须加载项目代码、估计库、原文系数或已存的线性权重。"""
 import csv
 from collections import defaultdict
+from datetime import date
 from math import erfc, fsum, isclose, log, sqrt
 from pathlib import Path
 from statistics import mean
@@ -73,7 +74,16 @@ def observations():
             r['x'] = 300 - k
             r['T'] = int(k <= 300)
             r['D'] = int(r['index_code'] == '399300.SZ')
-            r['Y'] = 100 * float(r['unique_passive']) / float(r['total'])
+            total, issued, traded = (float(r[field]) for field in ('total','ashares','tradable'))
+            if not 0 < traded <= issued <= total:
+                raise ValueError(f"流通 A 股或总股本异常 {period} {r['symbol']}")
+            if date.fromisoformat(r['share_event_date']) > date.fromisoformat(period):
+                raise ValueError('股本变动晚于持仓报告期')
+            held = float(r['unique_passive'])
+            r['Y'] = 100 * held / traded
+            check(r['Y'], r['holding_tradable'], '占流通 A 股比例')
+            check(100*held/issued, r['holding_ashares'], '占 A 股总数比例')
+            check(100*held/total, r['holding_total'], '占公司总股本比例')
             r['bin'] = 1 + (k - 201)//10
             check(r['D'], r['csi300'], '成分归属')
             check(r['Y'], r['holding'], '持股比例')
@@ -85,25 +95,31 @@ def figure(rows):
     lines = read('figure1_curves.csv')
     check(len(dots), 20, '图点数')
     check(len(lines), 602, '曲线坐标数')
+    series = {'base': 'tradable', 'a_shares': 'ashares', 'total': 'total'}
+    def pct(r, denom):
+        return 100 * float(r['unique_passive']) / float(r[denom])
     for j, pt in enumerate(dots, 1):
-        ys = [r['Y'] for r in rows if r['bin'] == j]
-        check(len(ys), 150, f'第 {j} 组人数')
-        check(mean(ys), pt['base'], f'第 {j} 组均值')
+        group = [r for r in rows if r['bin'] == j]
+        check(len(group), 150, f'第 {j} 组人数')
+        for label, denom in series.items():
+            check(mean(pct(r, denom) for r in group), pt[label], f'第 {j} 组均值 {label}')
         check((-99 + (j-.5)*9.9) if j <= 10 else (j-10.5)*10, pt['x'], '组中点')
     jump = 0
     for tag in ('left', 'right'):
         sub = [r for r in rows if r['T'] == int(tag == 'left')]
         t = [-r['x']/100 for r in sub]
-        _, (beta,) = wls([powers(x) for x in t], [1-abs(x) for x in t], [r['Y'] for r in sub])
+        ys = [[pct(r, denom) for r in sub] for denom in series.values()]
+        _, betas = wls([powers(x) for x in t], [1-abs(x) for x in t], *ys)
         curve = [r for r in lines if r['side'] == tag]
         check(len(curve), 301, tag)
-        for point in curve:
-            check(dot(powers(float(point['x'])/100), beta), point['base'], tag)
-        jump += beta[0] * (1 if tag == 'left' else -1)
-    print(f'图 1    20 个图点、602 个拟合坐标通过核对，左减右为 {jump:.6f} 个百分点。')
+        for label, beta in zip(series, betas):
+            for point in curve:
+                check(dot(powers(float(point['x'])/100), beta), point[label], tag + ' ' + label)
+        jump += betas[0][0] * (1 if tag == 'left' else -1)
+    print(f'图 1    三种分母各 20 个图点、602 个拟合坐标通过核对，流通 A 股口径左减右为 {jump:.6f} 个百分点。')
 
 
-def table(rows, periods, target):
+def table(rows, periods, target, verbose=True):
     """加权最小二乘估计两条方程，再按照 rdrobust 的常规 CR1 约定分侧聚类。"""
     col, h = int(target['col']), float(target['h'])
     sub = [r for r in rows if abs(r['x']) < h]
@@ -156,8 +172,40 @@ def table(rows, periods, target):
         for suffix, value in [('',coef), ('_se',se), ('_z',z), ('_p',erfc(abs(z)/sqrt(2))),
                               ('_lo',coef-1.95996398454*se), ('_hi',coef+1.95996398454*se)]:
             check(value, target[name+suffix], name+suffix)
-    print(f"表 1    {target['rule']}  ({col})  h={h:.3f}  A={A:.4f}  z={A/sqrt(vA):.4f}  "
-          f"B={B:.4f}  z={B/sqrt(vB):.4f}")
+    if verbose:
+        print(f"表 1    {target['rule']}  ({col})  h={h:.3f}  A={A:.4f}  z={A/sqrt(vA):.4f}  "
+              f"B={B:.4f}  z={B/sqrt(vB):.4f}")
+
+
+def check_paired(rows, periods, records):
+    """独立估计逐股持股比例之差，并核对配对检验的系数、标准误和区间。"""
+    with (HERE.parent / 'diagnostics' / 'denominator_paired.csv').open(encoding='utf-8-sig', newline='') as f:
+        pairs = list(csv.DictReader(f))
+    contrasts = [('total','tradable'),('total','ashares'),('ashares','tradable')]
+    keys = {(b,a,str(j)) for b,a in contrasts for j in (1,2,3)}
+    if len(pairs)!=9 or {(r['baseline'],r['alternative'],r['col']) for r in pairs}!=keys:
+        raise ValueError('分母配对检验不完整或有重复')
+    fixed = {r['col']:r for r in records if r['rule']=='fixed'}
+    for pair in pairs:
+        pre, post, j = (pair[k] for k in ('baseline','alternative','col'))
+        target = dict(fixed[j])
+        check(pair['h'],target['h'],'配对带宽')
+        check(pair['n'],len(rows),'配对样本数')
+        check(pair['eff_n'],target['eff_n'],'配对正权重样本数')
+        check(pair['A'],target['A'],'配对入选概率')
+        delta = [dict(r, Y=100*float(r['unique_passive'])/float(r[post])
+                       -100*float(r['unique_passive'])/float(r[pre])) for r in rows]
+        check(sum(r['Y']>0 for r in delta),pair['n_changed'],'分母改变的股票期')
+        for name, side in [('B_before',pre),('B_after',post)]:
+            rf = fsum(100*float(r['unique_passive'])/float(r[side])*float(r['weight'+j]) for r in rows)
+            check(rf/float(target['A']), pair[name], '配对估计 '+side)
+        B = float(pair['delta_B'])
+        check(float(pair['B_after'])-float(pair['B_before']),B,'分母效应之差')
+        target.update(B=B, B_se=pair['delta_se'], B_z=B/float(pair['delta_se']),
+                      B_p=pair['delta_p'], B_lo=pair['delta_lo'], B_hi=pair['delta_hi'],
+                      RF=float(target['A'])*B)
+        table(delta,periods,target,verbose=False)
+    print('分母核验    3 组分母对照 × 3 列配对检验通过。')
 
 
 def check_r_exports():
@@ -202,6 +250,9 @@ if __name__ == '__main__':
     figure(data)
     records = read('table1.csv')
     check(len(records), 6, '带宽与列的组合数')
+    if any(r['den'] != 'tradable' or r['num'] != 'unique_passive' for r in records):
+        raise ValueError('主表应采用去重后的被动基金持股数和流通 A 股股本')
+    check_paired(data, periods, records)
     for record in records:
         table(data, periods, record)
     check_r_exports()

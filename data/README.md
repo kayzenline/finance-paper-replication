@@ -54,7 +54,7 @@ flowchart LR
 | :--- | :--- | :--- |
 | `members.parquet` | 12,000 行 × 7 列 | 2013-12 至 2020-12 共 15 期沪深 300（300 只）与中证 500（500 只）成分股及权重 |
 | `daily.parquet` | 2,697,081 行 × 3 列 | A 股历史不复权日收盘价（`date`, `code`, `close`） |
-| `share_events.parquet` | 38,733 行 × 7 列 | 上市公司历次股本变动事件（`total` 总股本、`tradable` 流通股、`ashares` A 股、`freefloat` 自由流通股） |
+| `share_events.parquet` | 38,733 行 × 7 列 | 上市公司历次股本变动事件（`total` 总股本、`tradable` 流通 A 股股数（主分母）、`ashares` A 股总股本、`freefloat` 自由流通股） |
 | `holdings.parquet` | 约 47.6 MB | 15 个报告期公募基金全持仓明细 |
 | `fund_status.parquet` | 7,129 行 × 21 列 | 按报告期识别的基金类别、ETF 联接标识、分级基金标识与报告公告号（`notice`） |
 | `linked_codes.parquet` | 11,480 行 × 27 列 | 指向同一份定期报告的多份额及分级子代码映射表 |

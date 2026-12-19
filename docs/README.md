@@ -24,14 +24,14 @@ flowchart TD
 
     subgraph S2["2. 清洗与面板构建层 (src/)"]
         B1["panel.py<br/>15期市值窗口·停牌处理·流通市值控制项"]
-        B2["ownership.py & fund_reports.py<br/>剔除ETF联接·跨代码组合去重"]
+        B2["ownership.py & fund_reports.py<br/>剔除 ETF 联接·跨代码组合去重"]
         B3["rank_variants.py<br/>多口径A股日均市值排序变体"]
         B4["data/derived/<br/>universe / caps / direct_holdings / rank_metrics"]
     end
 
     subgraph S3["3. 计量识别与网格校验层 (src/ & R)"]
-        C1["model.py & analysis.py<br/>Fuzzy RDD (p=3, 三角核, CR1聚类)"]
-        C2["explore.py & denominators.py<br/>18,240 组设定与分母检验"]
+        C1["model.py & analysis.py<br/>按流通 A 股计算持股比例<br/>模糊断点回归（三次·三角核·公司聚类）"]
+        C2["explore.py & denominators.py<br/>18,240 组设定与同样本分母检验"]
         C3["explorer.py<br/>384组去重交互方案估计"]
         C4["reestimate.R & verify.py<br/>R 独立估计与 Python 复核"]
     end
@@ -39,7 +39,7 @@ flowchart TD
     subgraph S4["4. 成果输出层 (output/)"]
         D1["output/figures/<br/>图 1 与表 1（PNG / SVG）"]
         D2["output/tables/<br/>sample_3000·table1.csv/tex·summary.json"]
-        D3["output/diagnostics/<br/>34项审计与网格诊断表"]
+        D3["output/diagnostics/<br/>35 项审计与网格诊断表"]
         D4["output/pdf/ & 交互页<br/>6页复现报告PDF & 参数对照HTML"]
     end
 
@@ -66,6 +66,6 @@ flowchart TD
 
 ## 核对口径
 
-股票期记录来自公开市场和持仓快照。论文披露的带宽用于固定带宽回归，自动带宽由本样本估计。论文的系数与图上读数用作事后比较，未写入股票期持仓或市值。探索性方案经过结果筛选，解释时请同时检查分母、样本量和显著性。
+股票期记录来自公开市场和持仓快照。主方案使用报告期末流通 A 股股数。参见[同样本分母对照](../output/figures/figure1_denominators.png)和[9 项配对估计](../output/diagnostics/denominator_paired.csv)。论文披露的带宽用于固定带宽回归，自动带宽由本样本估计。论文的系数与图上读数用作事后比较，未写入股票期持仓或市值。探索性方案经过结果筛选，解释时请同时检查分母、样本量和显著性。
 
 [数据分层](../data/README.md) · [源码与模块依赖](../src/README.md) · [测试说明](../tests/README.md) · [结果目录](../output/README.md)

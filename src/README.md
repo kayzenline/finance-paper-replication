@@ -26,7 +26,7 @@ flowchart LR
         M1["model.py<br/>局部多项式 Fuzzy RDD 核心"]
         M2["analysis.py<br/>表1/图1主估计与留一法"]
         M3["explore.py<br/>18,240组设定网格"]
-        M4["denominators.py<br/>自由流通股本分母检验"]
+        M4["denominators.py<br/>股本时点与分母配对检验"]
         M5["explorer.py<br/>384组交互方案估计"]
     end
 
@@ -88,7 +88,7 @@ flowchart LR
 | `model.py` | 核心估计引擎：实现 `rank_panel`、`rd`（封装 `rdrobust`）、独立加权 2SLS 交叉核验（`wald`）与图 1 分箱拟合（`plot_stats`） |
 | `analysis.py` | 输出表 1、图 1 主结果，执行带宽扫描、逐期剔除（留一法）与附表 9 多项式阶数检验 |
 | `explore.py` | 运行全维度设定网格（18,240 种组合），计算与原文 6 项系数的平均绝对相对误差（`six_mape`） |
-| `denominators.py` | 专项检验将持股比例分母替换为自由流通股本（`freefloat`）对样本量、点估计与显著性的影响 |
+| `denominators.py` | 独立核对报告日流通 A 股股数、持股字段及同样本分母差异，另检验更换为自由流通股本（`freefloat`）的影响 |
 | `explorer.py` | 为离线交互对照页批量估计 384 组严格去重场景的三列回归 |
 | `reference.py` | 从指定版本的论文 PDF 读取图 1 的点位和曲线，写入 `data/reference/`。离线复现直接读取已保存的参照文件 |
 

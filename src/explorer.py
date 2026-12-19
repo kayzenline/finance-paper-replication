@@ -9,7 +9,7 @@ from itertools import product
 import pandas as pd
 import numpy as np
 from prepare import DIAG, ROOT
-from model import OUT, H, ARTICLE, REF_FIG, rank_panel, outcome, rd, plot_stats
+from model import DENOM, HOLDER, PRIMARY, OUT, H, ARTICLE, REF_FIG, rank_panel, outcome, rd, plot_stats
 from explore import load_panel
 
 METRICS = [
@@ -23,7 +23,7 @@ METRICS = [
     ('mv30_carry','按公司全部股本算市值'),
 ]
 FUNDS = [('unique_passive','被动指数基金'),('unique_broad','被动与增强指数基金')]
-DENOMS = [('total','公司总股本'),('ashares','A 股总股本'),('tradable','流通 A 股股本'),
+DENOMS = [(DENOM,'流通 A 股股本'),('total','公司总股本'),('ashares','A 股总股本'),
           ('freefloat','自由流通股本（仅有效项）')]
 BOUNDS = [('rank','第 300 名为 0'),('gap','两侧从 ±1 开始'),('mid','两侧从 ±0.5 开始')]
 RULES = [('fixed','论文带宽'),('mserd','自动选择')]
@@ -117,6 +117,11 @@ def make_page():
     for key, rows in table.groupby(keys,sort=False):
         assert len(rows)==3 and set(rows.col)=={1,2,3}
         windows['|'.join(key)] = rows.sort_values('col')[fields].round(9).to_dict('records')
+    main = '|'.join([PRIMARY,HOLDER,DENOM,'rank','fixed'])
+    fixed = pd.read_csv(OUT/'tables/table1.csv').query('rule=="fixed"').sort_values('col')
+    for key in ['A','B','B_p']:
+        assert np.allclose([z[key] for z in windows[main]], fixed[key], atol=1e-8, rtol=0)
+    assert [x[0][0] for x in [METRICS,FUNDS,DENOMS,BOUNDS,RULES]] == main.split('|')
     curves = pd.read_csv(OUT/'tables/figure1_curves.csv')
     published = dict(x=REF_FIG.paper_x.tolist(), y=REF_FIG.paper_y.tolist(),
                      knots=[z.paper.to_numpy()[::100].round(10).tolist() for _,z in curves.groupby('side',sort=False)],

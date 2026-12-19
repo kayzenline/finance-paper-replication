@@ -115,16 +115,20 @@ def build():
     h=aggregate(a)
     out=caps.merge(h,on=['period','code'],validate='one_to_one',how='left')
     assert out.n_passive.gt(0).all()
+    # Preliminary vendor checks for all 12,000 stock-periods, before historical
+    # classification and portfolio de-duplication. See denominators.py for the final sample.
+    out['check_float']=100*out.passive/out.tradable-out.pct_float_em
     out['check_shares']=100*out.passive/out.total-out.pct_total_em
     out['price_from_funds']=out.value/out.passive
     out['price_gap']=out.price_from_funds-out.report_price
     out.to_parquet(DER/'universe.parquet',index=False)
     print('Panel',out.shape)
-    print(out[['check_shares','price_gap','lag_stale']].describe())
+    print(out[['check_float','check_shares','price_gap','lag_stale']].describe())
     print('return nulls',out.isna().sum()[lambda x:x>0].to_dict())
-    print('largest differences in ownership')
-    print(out.nlargest(5,'check_shares')[['period','code','check_shares','pct_total_em','total','passive']].to_string(index=False))
-    print('largest total ownership', (100*out.passive/out.total).describe())
-    out.loc[out.check_shares.abs()>0.001,['period','code','total','passive','pct_total_em','check_shares']].to_csv(DIAG/'shares_diff.csv',index=False)
+    cols=['period','code','passive','tradable','pct_float_em','check_float','total','pct_total_em','check_shares']
+    print('Largest absolute differences in pre-screen tradable-share ratios')
+    print(out.loc[out.check_float.abs().nlargest(5).index,cols].to_string(index=False))
+    flagged=out.check_float.abs().gt(.001) | out.check_shares.abs().gt(.001)
+    out.loc[flagged,cols].to_csv(DIAG/'shares_diff.csv',index=False)
 
 if __name__=='__main__':build()

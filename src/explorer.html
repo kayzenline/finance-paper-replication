@@ -210,8 +210,9 @@ function refresh(){
  $('size').textContent=commas(chart.n)+' 条观测 · '+chart.firms+' 只股票';
  $('jump').innerHTML='<span>断点左减右（百分点）</span><strong class="accent">'+fmt(chart.jump)+'</strong><span class="brown">原图约 '+fmt(book.knots[0][3]-book.knots[1][0],3)+'</span>';
  $('moment').textContent='每侧取 44 名时，'+commas(chart.n44)+' 条观测的持股均值为 '+fmt(chart.mean44)+'%，论文表 2 为 2.1492%。';
+ const denText={tradable:'分母为报告期末已上市流通的 A 股股数，剔除限售股。',total:'分母为公司全部已发行股数，包括限售股及其他类别股份。',ashares:'分母为全部 A 股股数，包括限售 A 股。',freefloat:'自由流通股本还会扣除部分长期持股，口径更窄。'};
  const ff=select('den')==='freefloat'?'该分母有 '+(3000-chart.n)+' 条缺失、非正或超过流通 A 股数，剔除且不重排。':'';
- $('context').innerHTML='<strong>当前口径　</strong>'+context[select('metric')]+'基金均排除 ETF 联接。'+ff;
+ $('context').innerHTML='<strong>当前口径　</strong>'+context[select('metric')]+'基金均排除 ETF 联接。'+denText[select('den')]+ff;
  table(); draw();
 }
 $('binSlider').addEventListener('input',inspect);

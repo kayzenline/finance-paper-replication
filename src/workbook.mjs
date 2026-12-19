@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 const root=process.cwd();
 const scratch=path.join(root,'tmp','excel');
 const data=JSON.parse(await fs.readFile(path.join(scratch,'inputs.json'),'utf8'));
+assert.equal(data.summary.denominator,'tradable');
+assert.ok(data.table.every(r=>r.num==='unique_passive' && r.den==='tradable'));
 const xdir=process.env.REPRO_XLSX_DIR || path.join(root,'outputs','workbook');
 await fs.mkdir(xdir,{recursive:true});
 const wb=Workbook.create();
@@ -81,7 +83,7 @@ begin(a,'断点附近的股票样本与局部回归权重',[15,15,10,12,9,19,20,
 // Inputs. One observation per report date and security, sorted within period.
 note(a,5,'来源为本项目 sample_3000.csv。指数来自历史权重，股数来自东方财富。J 至 L 列是各列局部跳跃的线性权重，可正可负。');
 note(a,6,'论文基准来自申宇等《金融研究》2026 年第 2 期第 194 页。图点按原图读取。回归结果来自 table1.csv 和 cases.csv。');
-header(a,7,['报告期','证券代码','排名','沪深 300','组号','指数基金持股数','公司总股本','持股比例','权重（1）','权重（2）','权重（3）']);
+header(a,7,['报告期','证券代码','排名','沪深 300','组号','指数基金持股数','期末流通 A 股股数','持股比例','权重（1）','权重（2）','权重（3）']);
 const lo=8,hi=lo+data.data.length-1;
 assert.equal(hi,3007);
 const matrix=data.data.map(r=>[...r]);
@@ -103,7 +105,7 @@ console.log('Observations loaded.');
 // Published numbers and original run estimates stay fixed for auditability.
 for(const [k,base,title] of [
   ['A',5,'Panel A    跨过排名门槛后，纳入沪深 300 的概率变化'],
-  ['B',11,'Panel B    纳入沪深 300 后，指数基金持股比例的变化（百分点）']]){
+  ['B',11,'Panel B    纳入沪深 300 后，指数基金持股占流通 A 股比例的变化（百分点）']]){
   band(t,base,'J',title);
   header(t,base+1,['估计设定','论文系数','论文 z','原带宽复算','聚类标准误','复算 z','系数差','自动带宽值','自动 z']);
   for(let i=0;i<3;i++){
@@ -140,10 +142,10 @@ band(t,29,'J','如何解读');
 note(t,30,'上方三块保留运行时的估计。系数差为原带宽复算减论文值，自动带宽按均方误差最优准则选择。');
 note(t,31,'调整样本表中的持股数后，重算区与图 1 同步更新。A、B 变动表示相对原带宽复算值的差额。',blue);
 note(t,32,'重算 B 等于持股比例的局部跳跃除以重算 A。若更改样本、市值或持股，重新估计标准误和带宽需运行 Python。');
-note(t,33,'Panel B 第（3）列的复算系数为正，95% 置信区间包含零。各列统计单位为股票与报告期的组合。');
+note(t,33,'复算分母为报告期末流通 A 股股数。原文没有明确分母。Panel B 第（3）列的复算系数为正，95% 置信区间包含零。');
 
 band(p,5,'J','分组均值    /    横轴为市值排名减 300，第 300 名归入左侧');
-header(p,6,['组号','起始排名','末位排名','横轴中点','样本数','原图读数','公开数据','差值（点）','绝对差（点）']);
+header(p,6,['组号','起始排名','末位排名','横轴中点','样本数','原图读数','流通 A 股口径','差值（点）','绝对差（点）']);
 for(let i=0;i<20;i++){
   const q=data.figure[i],n=i+7;
   cell(p,'B'+n+':J'+n).values=[[q.bin,q.start_rank,q.end_rank,q.x,null,q.paper_y/100,null,null,null]];
@@ -169,19 +171,19 @@ note(p,34,'端值是曲线在断点两侧的拟合值。端值和落差对应初
 note(p,35,'分组落差描述图形，表 1 还会使用实际入选概率、局部带宽和控制变量，两者含义不同。');
 
 const scenarios=[
- ['base','主方案，停牌沿用最近市值'],['alt_market','独立市值来源'],['end31','延至 10 月 31 日'],
+ ['base','主方案，流通 A 股股本'],['alt_market','独立市值来源'],['end31','延至 10 月 31 日'],
  ['trade_only','只用有交易的日期'],['all_cap','含其他类别股本的总市值'],['shares_live','停牌时更新股本'],
  ['business','周一至周五含休市日'],['last250','最近 250 个交易日'],['plus_enhanced','纳入增强指数型基金'],
- ['a_shares','分母改为 A 股股数'],['tradable','分母改为流通 A 股数'],['latest_names','按现有基金简称剔除联接'],
+ ['a_shares','分母改为 A 股总股本'],['total','分母改为公司总股本'],['latest_names','按现有基金简称剔除联接'],
  ['midpoint','断点置于 300 与 301 间'],['gap','两侧从正负一开始排名'],['flip','先反向再分组'],
- ['near_passive','月均市值，正负一起排'],['near_broad','月均市值，另含增强'],['near_float','月均，含增强，除以流通股'],
- ['cal_unique','自然日，按组合计一次'],
+ ['near_passive','月均市值，正负一起排'],['near_broad','月均，含增强，公司总股本'],['near_float','月均，含增强，流通股'],
+ ['cal_float','自然日，流通股，3000'],
  ['cal_unique','自然日，总股本，2940','unique_passive','total','True'],
  ['cal_unique','自然日，流通股，2940','unique_passive','tradable','True'],
  ['cal_unique','自然日，自由流通股，2940','unique_passive','freefloat','True'],
  ['cal_unique','自然日，自由流通股，补缺','unique_passive','free_or_tradable','False'],
  ['near_passive','月均含增强，自由流通补缺','unique_broad','free_or_tradable','False'],
- ['repeat_base','主方案按代码重复计入'],['repeat_near','自然日按代码重复计入']];
+ ['repeat_base','主方案按代码重复计入'],['repeat_near','自然日，总股本，重复计入']];
 band(s,5,'J','原文带宽下的三列结果    /    A 为入选概率变化，B 为持股变化（百分点）');
 header(s,6,['估计设定','A（1）','A（2）','A（3）','B（1）','B（2）','B（3）','B（3）z','B（3）p']);
 value(s,'B7','论文表 1');
@@ -201,7 +203,7 @@ accent(s,'B8:J8');divider(s,'B23:J23');divider(s,'B27:J27');divider(s,'B32:J32')
 cell(s,'B32:J33').format.font=F(false,'#8E4829');
 right(s,'C7:J33');setfmt(s,'C7:J33',numeric);
 empty(s,[34]);band(s,35,'J','口径与限制');
-note(s,36,'各行是固定运行的对照结果。月均取各月实际交易日均值，空白月份沿用上月值，断点两侧从正负一开始。');
+note(s,36,'各行均为存档估计，未注明分母时采用流通 A 股。月均取各月实际交易日均值，空白月沿用上月，排名从正负一开始。');
 note(s,37,'自然日方案使用截至 10 月末的日历日均值、停牌期间最近收盘价与当时股本，两侧从正负一开始。');
 note(s,38,'2940 表示仅保留自由流通股本有效的股票期。补缺时用流通 A 股替代，月均方案替代 58 条，自然日替代 60 条。');
 note(s,39,'末两行将同一基金的持仓按关联份额代码重复计入，仅用于排查，不代表实际所有权。','#8E4829');
@@ -214,6 +216,7 @@ for(let i=0;i<3;i++){
   close(at(t,'E'+(25+i)),find(i+1,'fixed').B);
 }
 for(let i=0;i<20;i++)close(at(p,'H'+(7+i)),data.figure[i].base/100);
+for(const i of [0,1499,2999])close(at(a,'I'+(lo+i)),data.data[i][7]/100);
 close(at(p,'C30'),q.bin_corr);close(at(p,'D30'),q.bin_mae);
 const testIndex=data.data.findIndex(r=>Math.abs(r[10])>.01);
 assert.ok(testIndex>=0);
@@ -231,6 +234,14 @@ assert.equal(at(a,'I'+(lo+testIndex)),'n.a.');
 assert.equal(at(t,'E27'),'n.a.');
 value(a,address,testrow[5]);value(a,'H'+(lo+testIndex),0);await wb.recalculate();
 assert.equal(at(a,'I'+(lo+testIndex)),'n.a.');
+assert.equal(at(t,'E27'),'n.a.');
+value(a,'H'+(lo+testIndex),null);await wb.recalculate();
+assert.equal(at(a,'I'+(lo+testIndex)),'n.a.');
+assert.equal(at(t,'E27'),'n.a.');
+value(a,'H'+(lo+testIndex),testrow[6]*2);await wb.recalculate();
+close(at(t,'E27'),previous-50*testrow[5]/testrow[6]*testrow[10]/at(t,'C27'),1e-7);
+close(at(p,bin),oldPoint-testrow[5]/testrow[6]/300,1e-9);
+close(at(t,'C27'),find(3,'fixed').A);
 value(a,'H'+(lo+testIndex),testrow[6]);await wb.recalculate();
 close(at(t,'E27'),previous);close(at(p,bin),oldPoint);
 console.log('Verified formulas and restored',address);

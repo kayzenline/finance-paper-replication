@@ -14,7 +14,9 @@ def make():
     t=base/'tmp/excel'
     t.mkdir(parents=True,exist_ok=True)
     observations=read('output/tables/sample_3000.csv')
-    keys=['period','symbol','rank','csi300','bin','unique_passive','total','holding','weight1','weight2','weight3']
+    keys=['period','symbol','rank','csi300','bin','unique_passive','tradable','holding','weight1','weight2','weight3']
+    assert all(0 < r['tradable'] <= r['ashares'] <= r['total'] and
+               abs(100*r['unique_passive']/r['tradable']-r['holding']) < 1e-8 for r in observations)
     d=dict(data=[[r[k] for k in keys] for r in observations],
            figure=read('output/tables/figure1_points.csv'),ref=read('data/reference/table1.csv'),
            table=read('output/tables/table1.csv'),tests=read('output/diagnostics/cases.csv'),

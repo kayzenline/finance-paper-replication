@@ -6,7 +6,7 @@ variants use a clearly labelled tradable-share fallback, not an unobserved free 
 import numpy as np
 import pandas as pd
 from model import H, ARTICLE, rank_panel, outcome, rd, compare
-from prepare import DIAG
+from prepare import DIAG, SRC
 
 
 def assess(u, cases):
@@ -52,24 +52,75 @@ def assess(u, cases):
 
 
 def audit_reported_fields(a):
-    """Measure inconsistencies between vendor shares, individual ratios and carrying values."""
+    """Verify the share event as of each report and compare two measures on the same basis."""
     from model import plot_stats
-    q = a[['period','symbol','rank','total','unique_passive','holding','p_historical_em','p_value','report_price']].copy()
-    q['pct_gap'] = q.holding-q.p_historical_em
+    fields = ['period','symbol','code','rank','total','ashares','tradable','unique_passive',
+              'holding','p_em_float','p_historical_em','p_value','report_price']
+    q = a[fields].copy()
+    # Second lookup independent of panel.at_date. Never use a future share observation,
+    # a current share count, a free-float factor or the lagged market-cap control.
+    e = pd.read_parquet(SRC/'share_events.parquet').sort_values(['code','date'])
+    assert not e.duplicated(['code','date']).any()
+    q['share_event_date'] = pd.NaT
+    events = {code: g for code, g in e.groupby('code')}
+    for code, group in q.groupby('code'):
+        g = events[code]
+        t = pd.to_datetime(group.period)
+        pos = g.date.searchsorted(t, side='right') - 1
+        assert (pos >= 0).all(), code
+        actual = g.iloc[pos]
+        for k in ('tradable','ashares','total'):
+            assert np.array_equal(group[k].to_numpy(),actual[k].to_numpy()), (code,k)
+        q.loc[group.index,'share_event_date'] = actual.date.to_numpy()
+    assert q.share_event_date.le(pd.to_datetime(q.period)).all()
+    assert (q.tradable.gt(0) & q.tradable.le(q.ashares) & q.ashares.le(q.total)).all()
+    assert np.isfinite(q.p_em_float).all()
+    assert np.allclose(q.holding, 100*q.unique_passive/q.tradable, atol=1e-11, rtol=0)
+    q['holding_total'] = 100*q.unique_passive/q.total
+    q['pct_gap'] = q.holding-q.p_em_float
+    q['pct_total_gap'] = q.holding_total-q.p_historical_em
     q['implied_price'] = q.p_value/q.unique_passive
     q['price_gap'] = q.implied_price-q.report_price
-    q['valuation'] = 100*q.p_value/(q.report_price*q.total)
+    q['valuation'] = 100*q.p_value/(q.report_price*q.tradable)
     q['ratio_flag'] = q.pct_gap.abs().gt(.001)
     q['price_flag'] = q.price_gap.abs().gt(.005)
     q[q.price_flag|q.ratio_flag].to_csv(DIAG/'reported_field_exceptions.csv',index=False,encoding='utf-8-sig',float_format='%.12g')
     estimates = []
-    for field in ['holding','p_historical_em','valuation']:
+    for field in ['holding','p_em_float','valuation']:
         t = a.assign(holding=q[field])
         _, _, figure = plot_stats(t)
         for j, bandwidth in H.items():
-            estimates.append(dict(field=field,ratio_flags=int(q.ratio_flag.sum()),price_flags=int(q.price_flag.sum()),
-                                  **figure,**rd(t,j,h=bandwidth)))
+            estimates.append(dict(field=field,den='tradable',ratio_flags=int(q.ratio_flag.sum()),
+                                  price_flags=int(q.price_flag.sum()),**figure,**rd(t,j,h=bandwidth)))
     pd.DataFrame(estimates).to_csv(DIAG/'reported_field_check.csv',index=False,encoding='utf-8-sig',float_format='%.12g')
+    return q.share_event_date
+
+
+def paired_check(samples, estimates):
+    """Holding ratios on the same observations. Estimate differences, preserving covariance."""
+    labels = {'total':'total', 'a_shares':'ashares', 'base':'tradable'}
+    keys = ['period','symbol','rank','T','csi300','mv','float_lag','unique_passive']
+    a = samples['base']
+    rows = []
+    fixed = estimates.query('rule=="fixed"').set_index(['case','col'])
+    for name in labels:
+        assert a[keys].equals(samples[name][keys])
+    for before, after in [('total','base'), ('total','a_shares'), ('a_shares','base')]:
+        y0, y1 = samples[before].holding, samples[after].holding
+        diff = a.assign(holding=y1-y0)
+        assert (diff.holding>=0).all()
+        for j,h in H.items():
+            change = rd(diff, col=j, h=h, boundary='rank')
+            old, new = fixed.loc[(before,j)], fixed.loc[(after,j)]
+            assert abs(new.A-old.A)<1e-8 and abs(change['A']-old.A)<1e-8
+            assert abs(change['B']-(new.B-old.B))<1e-8
+            assert change['n']==old.n==new.n and change['eff_n']==old.eff_n==new.eff_n
+            rows.append(dict(baseline=labels[before],alternative=labels[after],col=j,h=h,n=len(diff),
+                             n_changed=int(diff.holding.gt(0).sum()),eff_n=change['eff_n'],
+                             A=old.A,B_before=old.B,B_after=new.B,delta_B=change['B'],
+                             delta_se=change['B_se'],delta_p=change['B_p'],
+                             delta_lo=change['B_lo'],delta_hi=change['B_hi']))
+    pd.DataFrame(rows).to_csv(DIAG/'denominator_paired.csv',index=False,encoding='utf-8-sig',float_format='%.12g')
 
 
 if __name__ == '__main__':

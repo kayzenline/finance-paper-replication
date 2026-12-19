@@ -10,6 +10,7 @@ import unittest
 from collections import Counter
 from itertools import product
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -59,7 +60,42 @@ class Reproduction(unittest.TestCase):
         summary = json.loads((OUT / "tables/summary.json").read_text())
         self.assertAlmostEqual(sum(err) / 20, summary["bin_mae"], places=9)
         self.assertAlmostEqual(summary["left"]-summary["right"], summary["jump"], places=10)
-        self.assertAlmostEqual(summary["jump"], .17578542751, places=8)
+        self.assertAlmostEqual(summary["jump"], .231995313887, places=8)
+
+    def test_tradable_denominator(self):
+        self.assertEqual(sum(float(r["tradable"]) < float(r["total"]) for r in self.rows), 2309)
+        for r in self.rows:
+            traded = float(r["tradable"])
+            self.assertTrue(0 < traded <= float(r["ashares"]) <= float(r["total"]))
+            self.assertLessEqual(r["share_event_date"], r["period"])
+            self.assertAlmostEqual(100 * float(r["unique_passive"]) / traded, float(r["holding"]), places=8)
+        self.assertEqual({(r["num"],r["den"]) for r in self.estimates}, {("unique_passive","tradable")})
+        fixed = {r["col"]: round(float(r["B"]),4) for r in self.estimates if r["rule"]=="fixed"}
+        self.assertEqual(fixed, {"1":1.5019, "2":1.3975, "3":1.4831})
+
+    def test_paired_denominators(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            verify.check_paired(self.rows, self.periods, self.estimates)
+        pairs = read_diag("denominator_paired.csv")
+        self.assertEqual(len(pairs), 9)
+        for col in ("1","2","3"):
+            full, first, second = (next(r for r in pairs if (r["col"],r["baseline"],r["alternative"]) ==
+                                         (col,old,new)) for old,new in
+                                   (("total","tradable"),("total","ashares"),("ashares","tradable")))
+            self.assertAlmostEqual(float(full["delta_B"]), float(first["delta_B"])+float(second["delta_B"]), places=9)
+            self.assertLess(float(full["delta_lo"]), 0)
+            self.assertGreater(float(full["delta_hi"]), 0)
+        main = next(r for r in pairs if r["col"]=="3" and r["baseline"]=="total" and r["alternative"]=="tradable")
+        self.assertAlmostEqual(float(main["B_before"]), .9855, places=4)
+        self.assertAlmostEqual(float(main["delta_B"]), .4975, places=4)
+        self.assertAlmostEqual(float(main["delta_p"]), .1646, places=4)
+
+    def test_reject_total_as_main(self):
+        rows = verify.read("sample_3000.csv")
+        example = next(r for r in rows if float(r["holding"])-float(r["holding_total"]) > .1)
+        example["holding"] = example["holding_total"]
+        with patch.object(verify, "read", return_value=rows), self.assertRaisesRegex(ValueError, "持股比例"):
+            verify.observations()
 
     def test_table_from_shares(self):
         self.assertEqual({(r["rule"], r["col"]) for r in self.estimates},
@@ -104,6 +140,9 @@ class Reproduction(unittest.TestCase):
         data = json.loads(page.split('id="trial-data">',1)[1].split('</script>',1)[0])
         dims = [list(dict(items)) for items in data["choices"].values()]
         self.assertEqual([len(x) for x in dims], [8,2,4,3,2])
+        default = "|".join(d[0] for d in dims)
+        self.assertEqual(default,"mvA30_carry|unique_passive|tradable|rank|fixed")
+        self.assertAlmostEqual(data["windows"][default][2]["B"], 1.4831, places=4)
         self.assertEqual(set(data["windows"]), {"|".join(key) for key in product(*dims)})
         self.assertEqual(set(data["graphs"]), {"|".join(key) for key in product(*dims[:3])})
         results = read_diag("explorer_regressions.csv.gz")
@@ -122,19 +161,19 @@ class Reproduction(unittest.TestCase):
                 self.assertAlmostEqual(value, float(r[name]), places=7)
         models = read_diag("explorer_comparison.csv")
         self.assertEqual(len(models),384)
-        base = [r for r in models if r["num"]=="unique_passive" and r["den"]=="total"]
+        base = [r for r in models if r["num"]=="unique_passive" and r["den"]=="tradable"]
         self.assertEqual(len(base),48)
-        self.assertGreater(min(float(r["B3_p"]) for r in base),.05)
+        self.assertAlmostEqual(min(float(r["B3_p"]) for r in base),.0508, places=4)
         best = min(models,key=lambda r:float(r["six_mape"]))
         self.assertEqual(int(best["n"]),2940)
         self.assertAlmostEqual(float(best["B3"]),4.9632,places=4)
 
     def test_outputs(self):
-        for name in ["figure1", "figure1_comparison", "table1"]:
+        for name in ["figure1", "figure1_comparison", "figure1_denominators", "table1"]:
             self.assertTrue((OUT / "figures" / (name+".png")).read_bytes().startswith(b"\x89PNG"))
             self.assertIn("<svg", (OUT / "figures" / (name+".svg")).read_text(encoding="utf-8")[:1200])
         self.assertTrue((OUT / "pdf/图1与表1_复现报告.pdf").read_bytes().startswith(b"%PDF"))
-        self.assertIn("0.9855", (OUT / "tables/table1.tex").read_text(encoding="utf-8"))
+        self.assertIn("1.4831", (OUT / "tables/table1.tex").read_text(encoding="utf-8"))
 
     @unittest.skipUnless((D / "table1_R.csv").is_file(), "R exports not included in this run")
     def test_r(self):

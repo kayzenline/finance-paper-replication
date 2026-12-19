@@ -10,8 +10,10 @@ read_table <- function(name)
              stringsAsFactors=FALSE, check.names=FALSE)
 a <- read_table("sample_3000")
 stopifnot(nrow(a)==3000L, !anyDuplicated(a[c("period","symbol")]),
-          all(a$total>0), all(a$mv>0), all(a$float_lag>0))
-Y <- 100*a$unique_passive/a$total
+          all(a$tradable>0 & a$tradable<=a$ashares & a$ashares<=a$total),
+          all(as.Date(a$share_event_date)<=as.Date(a$period)), all(a$mv>0), all(a$float_lag>0))
+Y <- 100*a$unique_passive/a$tradable
+stopifnot(max(abs(Y-a$holding)) < 1e-8)
 D <- as.integer(a$index_code=="399300.SZ")
 x <- 300-a$rank
 mv <- as.numeric(scale(log(a$mv)))
@@ -23,9 +25,9 @@ widths <- c(40.696, 49.149, 44.985)
 
 # 三种控制项，分别使用原文和自动带宽。每个排名在 15 期中反复出现。
 # rdrobust 会提示离散取值，保留默认的 masspoints="adjust"。
-estimate <- function(j, rule) {
+estimate <- function(j, rule, y=Y) {
     h <- if (rule=="fixed") widths[j] else NULL
-    r <- rdrobust(y=Y, x=x, c=0, fuzzy=D, p=3, q=4, kernel="tri", h=h,
+    r <- rdrobust(y=y, x=x, c=0, fuzzy=D, p=3, q=4, kernel="tri", h=h,
                   covs=controls[[j]], cluster=a$symbol, vce="cr1",
                   bwselect="mserd", masspoints="adjust", stdvars=TRUE)
     data.frame(col=j, rule=rule, h=r$bws[1,1], b=r$bws[2,1], eff_n=sum(r$N_h),
@@ -64,6 +66,16 @@ if ("--check" %in% commandArgs(trailingOnly=TRUE)) {
         cat(sprintf("%s, max absolute difference %.3g\n", name, max(errors)))
         stopifnot(max(errors) < tol)
     }
+    # Pair each firm's two ratios in the same regression so the covariance is retained.
+    pairs <- read.csv(file.path(dest, "denominator_paired.csv"), fileEncoding="UTF-8-BOM")
+    stopifnot(nrow(pairs)==9L)
+    for (i in seq_len(nrow(pairs))) {
+        q <- pairs[i,]
+        d <- 100*a$unique_passive / a[[q$alternative]] - 100*a$unique_passive / a[[q$baseline]]
+        fit <- estimate(q$col, "fixed", d)
+        stopifnot(abs(fit$B-q$delta_B)<1e-7,abs(fit$B_se-q$delta_se)<1e-7,abs(fit$B_p-q$delta_p)<1e-7)
+    }
+    cat("All 9 paired denominator contrasts verified in R.\n")
     check(tab, "table1", c("col","rule"), 1e-5)
     check(dots, "figure1_points", "bin", 1e-8)
     check(curves, "figure1_curves", "side", 1e-8)

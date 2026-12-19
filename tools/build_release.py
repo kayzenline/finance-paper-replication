@@ -100,7 +100,7 @@ def make_zip(path, prefix, files, stamp):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("version", help="release tag, e.g. v1.0.0")
+    parser.add_argument("version", help="release tag, e.g. v1.1.0")
     parser.add_argument("--ref", help="commit to use before the release tag exists")
     args = parser.parse_args()
     if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", args.version):

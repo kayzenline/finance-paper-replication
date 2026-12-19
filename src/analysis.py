@@ -7,44 +7,44 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 from rdrobust import rdplot
-from model import (REF, OUT, ARTICLE, APP, H, REF_FIG, rank_panel, outcome, compare, plot_stats,
+from model import (DENOM, HOLDER, PRIMARY, REF, OUT, ARTICLE, APP, H, REF_FIG, rank_panel, outcome, compare, plot_stats,
                    controls, design, rd, wald, running)
 from prepare import ROOT, SRC, DER, DIAG
-from explore import PRIMARY, load_panel, grid
+from explore import load_panel, grid
 from audit_sources import data_audit
-from denominators import assess, audit_reported_fields
+from denominators import assess, audit_reported_fields, paired_check
 from ownership import universe
 
 TAB=OUT/'tables'
 FIG=OUT/'figures'
 for dest in [TAB,FIG,OUT/'pdf']: dest.mkdir(parents=True,exist_ok=True)
 
-# The first case implements our interpretation of the text. Others are checks.
+# Main ownership is the share of listed tradable A shares. Keep v1.0.0 as a matched control.
 # The final two cases count shared portfolios once per observed code (diagnostic only).
 CASES={
- 'base':          (PRIMARY,          'rank','unique_passive','total'),
- 'end31':         ('mvA31_carry',    'rank','unique_passive','total'),
- 'alt_market':    ('tcf30',           'rank','unique_passive','total'),
- 'trade_only':    ('mvA30',           'rank','unique_passive','total'),
- 'all_cap':       ('mv30_carry',     'rank','unique_passive','total'),
- 'shares_live':   ('a_live30',        'rank','unique_passive','total'),
- 'business':      ('a_weekday30',     'rank','unique_passive','total'),
- 'last250':       ('a_avg250_30',     'rank','unique_passive','total'),
- 'limit60':       ('a_limit60_30',    'rank','unique_passive','total'),
- 'by_month':      ('a_mean_capped30','rank','unique_passive','total'),
- 'plus_enhanced': (PRIMARY,          'rank','unique_broad','total'),
- 'a_shares':      (PRIMARY,          'rank','unique_passive','ashares'),
- 'tradable':      (PRIMARY,          'rank','unique_passive','tradable'),
- 'latest_names':  (PRIMARY,          'rank','passive','total'),
- 'midpoint':      (PRIMARY,          'mid','unique_passive','total'),
- 'gap':           (PRIMARY,          'gap','unique_passive','total'),
- 'flip':          (PRIMARY,          'flip','unique_passive','total'),
- 'near_passive':  ('a_mean_capped30','gap','unique_passive','total'),
- 'near_broad':    ('a_mean_capped30','gap','unique_broad','total'),
- 'near_float':    ('a_mean_capped30','gap','unique_broad','tradable'),
- 'cal_unique':    ('a_calendar_live31','gap','unique_passive','total'),
- 'cal_float':     ('a_calendar_live31','gap','unique_passive','tradable'),
- 'repeat_base':   (PRIMARY,          'rank','codes_all','total'),
+ 'base':          (PRIMARY,            'rank', HOLDER, DENOM),
+ 'total':         (PRIMARY,            'rank', HOLDER, 'total'),
+ 'a_shares':      (PRIMARY,            'rank', HOLDER, 'ashares'),
+ 'end31':         ('mvA31_carry',      'rank', HOLDER, DENOM),
+ 'alt_market':    ('tcf30',            'rank', HOLDER, DENOM),
+ 'trade_only':    ('mvA30',            'rank', HOLDER, DENOM),
+ 'all_cap':       ('mv30_carry',       'rank', HOLDER, DENOM),
+ 'shares_live':   ('a_live30',         'rank', HOLDER, DENOM),
+ 'business':      ('a_weekday30',      'rank', HOLDER, DENOM),
+ 'last250':       ('a_avg250_30',      'rank', HOLDER, DENOM),
+ 'limit60':       ('a_limit60_30',     'rank', HOLDER, DENOM),
+ 'by_month':      ('a_mean_capped30',  'rank', HOLDER, DENOM),
+ 'plus_enhanced': (PRIMARY,            'rank','unique_broad', DENOM),
+ 'latest_names':  (PRIMARY,            'rank','passive', DENOM),
+ 'midpoint':      (PRIMARY,            'mid',  HOLDER, DENOM),
+ 'gap':           (PRIMARY,            'gap',  HOLDER, DENOM),
+ 'flip':          (PRIMARY,            'flip', HOLDER, DENOM),
+ 'near_passive':  ('a_mean_capped30',  'gap',  HOLDER, DENOM),
+ 'near_broad':    ('a_mean_capped30',  'gap','unique_broad','total'),
+ 'near_float':    ('a_mean_capped30',  'gap','unique_broad', DENOM),
+ 'cal_unique':    ('a_calendar_live31','gap',  HOLDER, 'total'),
+ 'cal_float':     ('a_calendar_live31','gap',  HOLDER, DENOM),
+ 'repeat_base':   (PRIMARY,            'rank','codes_all', DENOM),
  'repeat_near':   ('a_calendar_live31','gap','codes_all','total')
 }
 
@@ -112,14 +112,14 @@ def figure_values(samples):
         beta=np.polyfit(raw.loc[m,'paper_x'],raw.loc[m,'paper_y'],3)
         keep=lines.side.eq(side)
         lines.loc[keep,'paper']=np.polyval(beta,lines.loc[keep,'x'])
-    for case in ['alt_market','near_passive','near_float','repeat_base','repeat_near']:
+    for case in ['total','a_shares','alt_market','near_passive','near_float','repeat_base','repeat_near']:
         p,l,_=plot_stats(samples[case])
         out[case]=p.holding
         lines[case]=l.holding
     save(out,TAB/'figure1_points.csv')
     save(lines,TAB/'figure1_curves.csv')
     tests=[]
-    for key in ['base','alt_market','near_passive','near_float','repeat_base','repeat_near']:
+    for key in ['base','total','alt_market','near_passive','near_float','repeat_base','repeat_near']:
         for orient in ['mirror','plot','mid']:
             for p in [1,2,3,4]:
                 for kernel in ['tri','uni','epa']:
@@ -137,7 +137,7 @@ def table_values(samples):
         design_tag=dict(case=case,metric=metric,boundary=bd,num=f,den=den,diagnostic=f.startswith('codes_'))
         statistics.append({**design_tag,**compare(a)})
         for j in H:
-            for use_auto in ([False,True] if case in ['base','alt_market','near_passive','near_float','repeat_near'] else [False]):
+            for use_auto in ([False,True] if case in ['base','total','alt_market','near_passive','near_float','repeat_near'] else [False]):
                 s=rd(a,col=j,h=None if use_auto else H[j],boundary=bd)
                 for k in ['A','B','A_z','B_z','h']:
                     s['paper_'+k]=ARTICLE.loc[j,k]
@@ -213,16 +213,20 @@ def write_panel(a):
     a['lnMV']=np.log(a.mv)
     a['lnFloatMV']=np.log(a.float_lag)
     a['post44']=a['rank'].between(257,344).astype(int)
-    a['holding_broad']=100*a.unique_broad/a.total
+    a['holding_total']=100*a.unique_passive/a.total
+    a['holding_ashares']=100*a.unique_passive/a.ashares
+    a['holding_broad']=100*a.unique_broad/a.tradable
     a['holding_tradable']=100*a.unique_passive/a.tradable
-    a['holding_codes_diagnostic']=100*a.codes_all/a.total
+    a['holding_codes_diagnostic']=100*a.codes_all/a.tradable
+    assert np.allclose(a.holding, a.holding_tradable, rtol=0, atol=1e-12)
+    assert (a.holding_total<=a.holding_ashares).all() and (a.holding_ashares<=a.holding).all()
     a['rank_review_symbol']=a.review_code+'.'+a.symbol.str[-2:]
     columns=['period','symbol','trade_date','index_code','csi300','weight','start','paper_end',
              'rank_review_symbol','n_calendar','n_trade','mv','float_lag','lag_trade_date',
              'lnMV','lnFloatMV','rank','x','T','x_plot','bin','total','ashares','tradable',
              'unique_passive','direct_funds','holding','post44','tri1','tri2','tri3','weight1',
              'weight2','weight3','A_contrib','RF_contrib','holding_broad','holding_tradable',
-             'holding_codes_diagnostic']
+             'holding_codes_diagnostic','holding_total','holding_ashares','share_event_date']
     save(a[columns],TAB/'sample_3000.csv')
     a[columns].to_parquet(TAB/'sample_3000.parquet',index=False)
     assert len(a)==3000 and a[['period','code']].drop_duplicates().shape[0]==3000
@@ -243,17 +247,19 @@ def analyze(rebuild=False,run_grid=True):
     assess(all_panel, CASES)
     samples={case:sample(all_panel,case) for case in CASES}
     a=samples['base']
-    audit_reported_fields(a)
+    a['share_event_date']=audit_reported_fields(a)
     points,curves=figure_values(samples)
     print('Microdata and rdplot match on all 20 bins and fitted values.',flush=True)
     values=table_values(samples)
+    paired_check(samples, values)
     print('2SLS and rdrobust agree.',flush=True)
     omit=extra_tests(a)
     write_panel(a)
     measured=compare(a)
     target=curves.loc[curves.x.eq(0),'paper'].to_list()
     assert len(target)==2
-    summary=dict(n=len(a),n_stocks=a.code.nunique(),n_periods=a.period.nunique(),**measured,
+    summary=dict(denominator=DENOM,numerator=HOLDER,n_different=int(a.tradable.lt(a.total).sum()),
+                 n=len(a),n_stocks=a.code.nunique(),n_periods=a.period.nunique(),**measured,
                  paper_left=target[0],paper_right=target[1],paper_jump=target[0]-target[1],
                  min_loo=omit.B.min(),max_loo=omit.B.max(),loo_pos=int(omit.B.gt(0).sum()),
                  loo_p05=int(omit.B_p.lt(.05).sum()),n_csi300=int(coverage.coverage_159919.sum()),

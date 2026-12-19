@@ -59,6 +59,8 @@ def data():
     d.auto=d.cases.query('case=="base" and rule=="mserd"').set_index('col')
     d.third=d.cases.query('col==3 and rule=="fixed"').set_index('case')
     d.mom=pd.read_csv(DIAG/'moments.csv').set_index('case')
+    d.paired=pd.read_csv(DIAG/'denominator_paired.csv')
+    assert d.stats['denominator']=='tradable' and d.fixed.den.eq('tradable').all()
     d.loo=pd.read_csv(DIAG/'omit_one_period.csv')
     return d
 
@@ -121,10 +123,11 @@ def axis(c,x,y,w,h,d,keys=('base',),scale=1):
     comp=len(keys)>1
     orig=keys[0]=='paper'
     X0=x+56*scale;X1=x+w-15*scale;Y0=y+7*scale;Y1=y+h-36*scale
-    if comp:low,high,ticks=.76,3.05,[1,1.5,2,2.5,3]
+    if comp and 'total' in keys:low,high,ticks=.78,3.05,[1,1.5,2,2.5,3]
+    elif comp:low,high,ticks=1.10,3.04,[1.2,1.6,2,2.4,2.8]
     elif orig: low,high,ticks=1.46,3.045,[1.5,2,2.5,3]
-    elif keys[0]=='base':low,high,ticks=.85,1.66,[.9,1.1,1.3,1.5]
-    else:low,high,ticks=1.40,2.91,[1.5,2,2.5]
+    elif keys[0]=='base':low,high,ticks=1.14,2.055,[1.2,1.4,1.6,1.8,2]
+    else:low,high,ticks=1.93,3.48,[2,2.5,3,3.4]
     X=lambda v:X0+(v+103)/206*(X1-X0)
     Y=lambda v:Y1-(v-low)/(high-low)*(Y1-Y0)
     for v in ticks:
@@ -138,7 +141,7 @@ def axis(c,x,y,w,h,d,keys=('base',),scale=1):
     line(c,X0,Y0,X0,Y1,DARK,.65*scale);line(c,X0,Y1,X1,Y1,DARK,.65*scale)
     line(c,X(0),Y0,X(0),Y1,'#333E41',.8*scale,[5.6*scale,3.8*scale])
     for k in keys:
-        color=RUST if k=='paper' else BLUE
+        color=RUST if k=='paper' else GREY if k=='total' else BLUE
         dotcolor=color if comp else DOT
         pointname='paper_y' if k=='paper' else k
         pxs='paper_x' if k=='paper' else 'x'
@@ -147,7 +150,9 @@ def axis(c,x,y,w,h,d,keys=('base',),scale=1):
             dot(c,X(xx),Y(yy),2.15*scale,dotcolor,open_=comp and k=='paper')
         for _,z in d.l.groupby('side'):
             assert low<=z[k].min() and z[k].max()<=high
+            if k=='total':c.setDash([3.8,2.6])
             curve(c,X(z.x.to_numpy()),Y(z[k].to_numpy()),color if comp else DARK,1.1*scale)
+            if k=='total':c.setDash()
     txt(c,(X0+X1)/2,Y1+31*scale,'市值排名与断点的距离',11*scale,S,DARK,'center')
     c.saveState()
     c.translate(x+15*scale,c.H-(Y0+Y1)/2); c.rotate(90)
@@ -211,14 +216,14 @@ def make_images(d):
         axis(c,13,9,547,259,d,(key,),scale=1.11)
         txt(c,289,293,title,13,SB,DARK,'center')
         foot={
-          'base':'公开数据复算    /    2013 年 12 月至 2020 年 12 月，共 15 期。每点 150 条观测，曲线为两侧分别拟合的三次多项式。',
+          'base':'分母为报告期末流通 A 股股数。2013 年 12 月至 2020 年 12 月，共 15 期。每点 150 条观测，两侧分别拟合三次曲线。',
           'paper':'原图数字化重绘    /    据《金融研究》2026 年第 2 期第 194 页读图，仅供核对，不代表独立实证结果。',
-          'repeat_base':'敏感性诊断    /    同一组合按关联份额代码重复计入，不能解释为实际持股比例。'}[key]
+          'repeat_base':'诊断试验    /    分母为流通 A 股股数，同一组合按关联份额代码重复计入，不能解释为实际持股比例。'}[key]
         txt(c,289,315,foot,8.2,F,RUST if key!='base' else GREY,'center',546)
         export_image(buf,c,fn)
     buf,c=start((578,384),'图 1 · 公开数据与原图对照')
     txt(c,26,30,'图 1    公开数据与论文图形对照',15,B)
-    for tag,color,open_,x in [('公开数据复算',BLUE,False,31),('原图数字化',RUST,True,170)]:
+    for tag,color,open_,x in [('流通 A 股口径',BLUE,False,31),('原图数字化',RUST,True,170)]:
         line(c,x,53,x+18,53,color,1.1);dot(c,x+9,53,2.5,color,open_)
         txt(c,x+25,56,tag,9,F,color)
     axis(c,15,68,540,262,d,('paper','base'),1.06)
@@ -227,10 +232,26 @@ def make_images(d):
     txt(c,181,363,f"公开数据  {d.stats['jump']:.4f} 个百分点",9.5,B,BLUE)
     txt(c,377,363,f"原图约  {d.stats['paper_jump']:.3f} 个百分点",9.5,B,RUST)
     export_image(buf,c,'figure1_comparison')
+    buf,c=start((578,416),'图 1 · 同一批股票的两种持股分母')
+    txt(c,26,30,'图 1    固定同一批股票，只改变持股分母',14.8,B)
+    txt(c,551,30,'3,000 条观测    /    15 期',8.6,F,GREY,'right')
+    for tag,color,x in [('流通 A 股股本',BLUE,31),('公司总股本',GREY,192),('原图数字化读数',RUST,350)]:
+        line(c,x,53,x+21,53,color,1.2,[3.8,2.6] if color==GREY else None)
+        dot(c,x+10.5,53,2.35,color,open_=color==RUST)
+        txt(c,x+27,56,tag,9.3,F,color)
+    axis(c,15,68,540,262,d,('paper','total','base'),1.06)
+    line(c,26,342,552,342)
+    txt(c,26,363,'断点落差（百分点）',9.6,F,GREY)
+    txt(c,146,363,f'流通 A 股  {d.mom.loc["base","jump"]:.4f}',9.8,B,BLUE)
+    txt(c,287,363,f'总股本  {d.mom.loc["total","jump"]:.4f}',9.8,B,GREY)
+    txt(c,412,363,f'原图约  {d.stats["paper_jump"]:.3f}',9.8,B,RUST)
+    txt(c,26,382,'落差为两侧拟合值之差（左减右）。两次复算保持股票、持股数、排名与拟合方法相同。',8.5,F,GREY)
+    txt(c,26,399,'流通 A 股股本取报告期末的已上市流通股数。原图来自申宇等（2026）第 194 页，仅作对照。',8.5,F,GREY)
+    export_image(buf,c,'figure1_denominators')
     title='表 1    指数断点对上市公司指数基金持股比例的影响'
     buf,c=start((552,438),title)
     txt(c,276,30,title,13.4,SB,DARK,'center')
-    txt(c,276,49,'公开数据复算   /   使用论文公布的分列带宽',9,F,GREY,'center')
+    txt(c,276,49,'流通 A 股口径   /   使用论文公布的分列带宽',9,F,GREY,'center')
     y=journal_table(c,31,64,490,d,row=19.0,fs=11)
     txt(c,31,y+21,'注    括号内为企业聚类 z 值。*、**、*** 分别表示在 10%、5% 和 1% 水平上显著。',8.8,S,GREY)
     txt(c,31,y+39,'三列带宽内的正权重观测数依次为 1,215、1,485、1,335。Panel B 的系数以百分点计。',8.8,S,GREY)
@@ -252,7 +273,7 @@ def latex_table(d):
         row('时间固定效应','No','No','Yes')
         row('样本量',3000,3000,3000)
     s.extend([bs+'bottomrule',bs+'end{tabular}'])
-    (TAB/'table1.tex').write_text('% 公开数据复算，使用原文带宽。请在导言区加载 ctex 和 booktabs。\n'+'\n'.join(s)+'\n')
+    (TAB/'table1.tex').write_text('% 分母为报告期末流通 A 股股本，使用原文带宽。请在导言区加载 ctex 和 booktabs。\n'+'\n'.join(s)+'\n')
 
 if __name__=='__main__':
     make_images(data())
