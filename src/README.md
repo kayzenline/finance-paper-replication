@@ -82,6 +82,7 @@ flowchart LR
 | `ownership.py` | 按底层投资组合严格去重并汇总各口径指数基金持股数量（`unique_passive`、`unique_broad`、`codes_all` 等） |
 | `rank_variants.py` | 生成自然日、工作日、月均值、线性插值、窗口截断等数十种 A 股总市值排序变体 |
 | `cleaning_audit.py` | 独立运行可复现清洗审计与 42 组设定（1 组基准 + 41 组对照：排名前/窗口内剔除、缩尾、分子与排序规则），不改写主结果 |
+| `wind_csmar_replication.py` | 适配本地 `data/原始数据.zip`（Wind/CSMAR，商业原始包已忽略不入库），输出差异审计、Table 1 / 附表 9 与 ST 核验汇总 |
 
 ### 3. 计量建模与敏感性分析
 | 文件 | 职责说明 |

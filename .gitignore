@@ -17,3 +17,7 @@ outputs/
 Thumbs.db
 .vscode/
 .idea/
+
+# Local commercial raw exports (too large and non-redistributable)
+data/原始数据.zip
+data/raw/

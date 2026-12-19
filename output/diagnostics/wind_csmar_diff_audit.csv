@@ -1,0 +1,17 @@
+﻿metric,value,denominator,note
+csi300_exact_match,4499,4500,唯一差异为 2015-12-31 的 000024/001979
+shares_missing_pool_12000,740,12000,其中 IS_USE=0 已退市 740 条
+shares_missing_sample_3000,175,3000,全部为当前已退市股票
+w_total_vs_em_gt1pct,4,2825,中位差 +0.0000%
+w_acirc_vs_em_gt1pct,15,2825,中位差 +0.0000%
+w_circ_ne_w_acirc_sample,415,3000,流通股本含 B 股
+w_free_vs_em_gt1pct,1330,2767,差>20% 共 408 条；Wind 0 条超限
+w_free_median_vs_acirc_pct,-41.6801,2825,自由流通股本中位数相对 A 股流通股本变化(%)
+fund_pairs_em_nonlink,4889,4889,重叠 2639，东财独有 2250（分级提示 1311）
+fund_pairs_wind_nonlink,2736,2736,Wind 独有 97（多为港股通/恒生指数基金）
+holdings_2018h2_exact_le100sh,25013,25013,重叠持仓 100% 在万股四舍五入精度内
+w_passive_over_em_mean,0.7379,3000,最小 0.0502，最大 0.9957，全部 < 1
+enhanced_name_contains_link,735,161854,enhanced_shares.csv 中名称含“联接”行数
+csmar_dsmvtl3_jump_over300,79,12000,295-305 名非两地股名次平均后移 5.53 位
+csmar_st_rev_pool_12000,34,12000,报告日 ST 3 条
+csmar_st_rev_sample_3000,12,3000,报告日 ST 1 条（2018-12-31 002147）

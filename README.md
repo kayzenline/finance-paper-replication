@@ -74,6 +74,7 @@ python3.12 -m venv .venv
 | **清洗与去重** | [src/prepare.py](src/prepare.py) · [src/fund_reports.py](src/fund_reports.py) · [src/share_classes.py](src/share_classes.py) · [src/ownership.py](src/ownership.py) | 历史报告标题识别联接/分级/转型、多代码公告号核查、组合级持仓去重汇总 |
 | **市值与排名面板** | [src/panel.py](src/panel.py) · [src/rank_variants.py](src/rank_variants.py) | 15 期考察窗日均 A 股市值、停牌前向填充、合并衔接、`lnFloatMV` 及数十种排序变体 |
 | **清洗审计与敏感性** | [src/cleaning_audit.py](src/cleaning_audit.py) | 输出 23 项标记计数、3,000 行逐股标记与 42 组对照估计（排名前/窗口内剔除、缩尾、分子与排序） |
+| **Wind/CSMAR 原始包对照** | [src/wind_csmar_replication.py](src/wind_csmar_replication.py) | 读取本地 `data/原始数据.zip`（已忽略不入库），生成差异审计及自由流通/ST/Dsmvtl3 汇总表，详见[原作者数据对照](docs/原作者数据对照与复现.md) |
 | **断点回归与分母检验** | [src/model.py](src/model.py) · [src/analysis.py](src/analysis.py) · [src/denominators.py](src/denominators.py) | Fuzzy RDD（`rdrobust` 三次、三角核、按公司聚类）+ 独立 WLS 2SLS 交叉校验、配对分母检验、流通股反推核对 |
 | **网格探索与交互页** | [src/explore.py](src/explore.py) · [src/explorer.py](src/explorer.py) | 18,240 组全网格诊断与 384 组去重交互方案（`output/图1与表1_参数对照.html`） |
 | **独立复核与测试** | [verify.py](verify.py) · [reestimate.R](reestimate.R) · [tests/test_replication.py](tests/test_replication.py) | 零依赖 Python 复算、R `rdrobust` 独立重选带宽核验、13 项离线单元测试 |

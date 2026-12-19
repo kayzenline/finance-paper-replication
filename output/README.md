@@ -27,7 +27,11 @@ output/
 │   ├── figure1_points.csv             # 图 1 的 20 个分组散点数据
 │   ├── figure1_curves.csv             # 图 1 左右两侧局部三次多项式曲线坐标
 │   └── summary.json                   # 核心复现指标机器可读摘要
-└── diagnostics/                       # 39 份核验和敏感性试验明细
+└── diagnostics/                       # 43 份核验和敏感性试验明细
+    ├── wind_csmar_diff_audit.csv      # 本地 Wind/CSMAR 原始包与公开快照的 16 项差异核对
+    ├── wind_csmar_summary.csv         # Wind/CSMAR 多口径表 1（3）与图 1 对照（含 ST 核验）
+    ├── wind_csmar_table1.csv          # 核心方案三列完整回归（fixed 与 mserd）
+    ├── wind_csmar_appendix9.csv       # Wind/CSMAR 口径下附表 9 多项式阶数核对
     ├── cleaning_summary.csv           # 23 项清洗/异常标记在底池、主样本和 ±44 窗口中的计数
     ├── cleaning_flags_sample.csv      # 3,000 行主样本逐股逐期的布尔清洗标记
     ├── cleaning_sensitivity.csv       # 42 组设定（排名前/窗口内剔除、缩尾、分子与排序）对照结果

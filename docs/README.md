@@ -1,6 +1,6 @@
 # 图 1 与表 1 的复现流程
 
-[项目首页](../README.md) · [快速阅读](../00_先读我.md) · [复现步骤与参数](复现步骤与参数.md) · [数据来源与核验](数据来源与核验.md) · [数据清洗流程与核验](数据清洗流程与核验.md) · [发布包校验](发布包校验.md)
+[项目首页](../README.md) · [快速阅读](../00_先读我.md) · [复现步骤与参数](复现步骤与参数.md) · [数据来源与核验](数据来源与核验.md) · [数据清洗流程与核验](数据清洗流程与核验.md) · [原作者数据对照](原作者数据对照与复现.md) · [发布包校验](发布包校验.md)
 
 ## 从哪一步开始
 
@@ -39,7 +39,7 @@ flowchart TD
     subgraph S4["4. 成果输出层 (output/)"]
         D1["output/figures/<br/>图 1 与表 1（PNG / SVG）"]
         D2["output/tables/<br/>sample_3000·table1.csv/tex·summary.json"]
-        D3["output/diagnostics/<br/>39 项审计与网格诊断表"]
+        D3["output/diagnostics/<br/>43 项审计与网格诊断表"]
         D4["output/pdf/ & 交互页<br/>6页复现报告PDF & 参数对照HTML"]
     end
 
