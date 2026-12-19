@@ -1,79 +1,41 @@
-# `data/` 数据分层架构说明
+# 数据与清洗顺序
 
-本目录采用三层数据隔离设计，将**只读原始快照（`sources/`）**、**脚本重建的衍生面板（`derived/`）**以及**论文基准读数（`reference/`）**严格分离，并通过根目录的 `SHA256SUMS` 保障离线复现的输入一致性。
+本分支只研究 2013 年 12 月至 2020 年 12 月的 15 次调样。时间窗、三次多项式、协变量和带宽依据[论文](../指数基金是否稳定了股价——来自断点回归的证据_2026.pdf)第 191 至 194 页。调样名单时点、股本字段、停牌处理、图形带宽和断点编码属于复现假设。
 
----
+## 从两份原始压缩包开始
 
-## 数据流转流程图
+将以下文件放在本目录，或运行 `python run.py --index-zip 路径1 --raw-zip 路径2`。读取时保留中文文件名、六位股票代码和日期类型。原始文件的 SHA-256 见[本次运行记录](../output/tables/summary.json)。
 
-```mermaid
-flowchart LR
-    subgraph S["data/sources/ (只读原始快照)"]
-        S1["members.parquet<br/>15期×800只成分股"]
-        S2["daily.parquet<br/>269万条日收盘价"]
-        S3["share_events.parquet<br/>3.8万条股本变动"]
-        S4["holdings.parquet<br/>基金全持仓明细 (47MB)"]
-        S5["fund_status & linked_codes<br/>基金分类与关联代码"]
-    end
+| 文件 | 使用的字段和用途 |
+|---|---|
+| `指数身份.zip` | 同花顺 iFinD 的 CSI300、CSI500 文件夹，文件名末尾含调样期。读取“成分列表”的证券代码和纳入日期。共 50 张表，在论文区间内 30 张。忽略表尾来源和历史简称。 |
+| `原始数据.zip` 中的 `CSI300.xlsx` | Wind 的 `pre_lag`、`pre`、`CSI300` 分别核对上轮、调样前、本期调样后沪深 300。首期无 `pre_lag`。 |
+| `passive_shares.csv`、`enhanced_shares.csv` | Wind 的调样期、报告期、基金代码、证券代码和持股数量（万股）。主方案仅用被动指数基金，并要求“是否ETF联接基金”为“否”。增强基金只作对照。 |
+| `totalshare_all.xlsx` | 优先采用 Wind 报告期末的“A股流通股本（万股）”。自由流通股本单独检验。 |
+| `TRDNEW_Daly.csv` | CSMAR 的 `Trdsta` 判断历史 ST，`Dnshrtrd` 区分成交与停牌。用 `Dsmvosd` 和 `Dsmvtl3` 检验不同市值定义，原表含零成交的工作日。 |
 
-    subgraph D["data/derived/ (脚本可重建)"]
-        D1["caps.parquet<br/>各口径考察期市值"]
-        D2["direct_holdings.parquet<br/>去重/未去重多口径持股"]
-        D3["universe.parquet<br/>12,000行完整底表"]
-        D4["rank_metrics.parquet<br/>多口径市值排序矩阵"]
-    end
+## 样本与估计
 
-    subgraph R["data/reference/ (仅作事后比对)"]
-        R1["table1.csv & appendix9.csv<br/>论文表1与附表9原值"]
-        R2["figure1_points/line_*.csv<br/>论文图1数字化散点与曲线"]
-    end
+1. **身份**　[读取代码](../src/inputs.py)要求每期两份名单各有 300 和 500 个唯一证券代码、互不重叠、最新纳入日相同，且沪深 300 与 Wind 一致。分别建立本期、上轮及调样前三个独立的 800 只股票池。用 0 表示不在该期两个指数内。上轮名单有 14 期来自 iFinD，首期的上一轮来自 2013 年 7 月的 BaoStock 快照。调样前取生效前一周的快照。根据[招商蛇口上市公告](https://static.cninfo.com.cn/finalpage/2015-12-29/1201871229.PDF#page=2)，2015 年 12 月按 000024 的历史信息排名，按 001979 匹配报告期末股本和持仓。换组计数使用各次调样当时的代码。
+2. **排名**　[市值计算](../src/market.py)对 6 月调样取上年 5 月 1 日至当年 4 月 30 日，对 12 月调样取上年 11 月 1 日至当年 10 月 30 日。主方案用未复权收盘价乘当日 A 股总股数。开市日停牌沿用最近已知市值，上市前留空。日均市值降序，同值按代码升序，取第 201 至 400 名。上轮及调样前名单也匹配本期考察窗。保留排名与实际身份不一致的 488 条观测。
+3. **持股**　被动基金 618,855 条记录剔除联接基金 147,421 条，再限沪深 A 股，剩 463,914 条。核验报告期、基金代码和股票代码的组合唯一。按股票期加总持股万股数，除以同期流通 A 股万股数再乘 100。主窗口 3,000 条中 175 条分母由公开历史流通 A 股股本补足，分子无缺失。不能由基金代码唯一推断不同份额一定独立。旧名单各缺的 3 条持仓保留原排名，按完整观测估计，另利用曲线截距的线性权重求持股比在 0% 至 100% 时的高差上下界。
+4. **ST**　主方案保留实际成分。按数据字典将 `2,3,5,6,8,9,11,12,14,15` 视为 ST 类。考察截止日、生效日和期末分别为 0、1、4 条。期末 CSMAR 标记为 3 条，[保千里 2017-139 号公告](https://static.cninfo.com.cn/finalpage/2017-12-28/1204273610.PDF#page=1)确认 2017 年 12 月 29 日起实施 ST，另存校正标记。排除期末 ST 是事后检验。各项剔除均发生在重新排名之前。
+5. **图 1**　每 10 个名次一组。图示横轴为排名减 300，第 300 名留在左侧。对股票期分别作三角核加权三次拟合，带宽 100。原图参照来自[读图脚本](../src/reference.py)和 [reference/](reference/)，包括 20 个点位和拟合线像素。数字化高差只用于比较。
+6. **表 1**　[估计代码](../src/model.py)令 `x = 300 - rank`、`T = 1[x >= 0]`。D 取调样后的沪深 300 身份，含留任。用三角核、两侧各自的三次多项式及原文带宽 40.696、49.149、44.985，报告 `rdrobust` 常规估计和按股票聚类的 CR1 标准误。第（2）列加入日均市值对数的一至三次项及调整上月末流通市值对数，第（3）列另加半年度固定效应。A 是 D 在断点的跳跃，B 是相同回归中持股比例跳跃 RF 除以 A。第一阶段接近零时，B 很不稳定。
+7. **推测方案**　自然日均值计到 4 月 30 日或 10 月 31 日。交易日停牌沿用价格并更新股本，休市日沿用前值。回归用 `x + 1[x >= 0]`，使第 300 和 301 名落在 +1、-1。图形仍用原横轴。第（3）列正权重样本从第 256 至 344 名变为第 257 至 344 名。后者的 1,320 条与论文表 2 数量吻合，不能据此确认作者的设定。
 
-    S1 --> D1
-    S2 --> D1
-    S3 --> D1
-    S4 --> D2
-    S5 --> D2
-    D1 --> D3
-    D2 --> D3
-    D1 --> D4
-    D3 --> OUT["模型估计 (src/model.py)"]
-    D4 --> OUT
-    R1 -.-> CMP["事后误差对比"]
-    R2 -.-> CMP
-    OUT --> CMP
-```
+## 复核材料
 
----
+- [清洗对照](../output/tables/cleaning.csv)逐行保留 39 组[方案定义](../src/analysis.py)。`stage` 为名单日期，`metric` 为排序市值，`boundary` 为断点编码，`number` 和 `denominator` 为分子与分母，`lag` 为上月末流通市值。`base` 为主方案，`joint` 为推测方案。`raw_only` 仅用两份压缩包内的市值、股本、持仓和本期名单，按 CSMAR 总市值 3 排名后保留 Wind 分母完整记录。
+- [回归结果](../output/tables/table1.csv)包含 117 组固定带宽及 6 组自动带宽估计。另有 [6 组附表 9 检验](../output/tables/appendix9.csv)，参照[期刊附录](sources/论文附录.pdf)。每次均与独立加权最小二乘计算的两个跳跃交叉核对。
+- [公开复核](../src/replay.py)用 `rank_means.csv` 重算图形和第（1）列。其余列用 `controls.npz` 内的加权交叉乘积 `[X'WX, X'WD, X'WY]` 解正规方程，X 包含断点两侧多项式及相应控制项。均不含个股标识。逐股样本、换组明细及旧名单窗口仅输出到本地。
 
-## 子目录与核心文件说明
+## 仓库所附公开快照
 
-### 1. `data/sources/`（原始输入快照）
-标准运行按 [SHA256SUMS](SHA256SUMS) 检查 14 个来源文件与 5 个参照文件。下表列出来源快照，详细出处和样本覆盖情况请看[数据来源与核验](../docs/数据来源与核验.md)。
+[校验清单](SHA256SUMS)覆盖计算所需的三份补充快照和五份论文参照数据。公开数据只补充考察期的行情、股本和历史名单，不替换当期 iFinD 名单及 Wind 持仓。
 
-| 文件 | 规模 / 维度 | 内容说明 |
-| :--- | :--- | :--- |
-| `members.parquet` | 12,000 行 × 7 列 | 2013-12 至 2020-12 共 15 期沪深 300（300 只）与中证 500（500 只）成分股及权重 |
-| `daily.parquet` | 2,697,081 行 × 3 列 | A 股历史不复权日收盘价（`date`, `code`, `close`） |
-| `share_events.parquet` | 38,733 行 × 7 列 | 上市公司历次股本变动事件（`total` 总股本、`tradable` 流通 A 股股数（主分母）、`ashares` A 股总股本、`freefloat` 自由流通股） |
-| `holdings.parquet` | 约 47.6 MB | 15 个报告期公募基金全持仓明细 |
-| `fund_status.parquet` | 7,129 行 × 21 列 | 按报告期识别的基金类别、ETF 联接标识、分级基金标识与报告公告号（`notice`） |
-| `linked_codes.parquet` | 11,480 行 × 27 列 | 指向同一份定期报告的多份额及分级子代码映射表 |
-| `market_alternative.parquet` | 约 2.1 MB | 第二数据源独立市值交叉核验表 |
-| `supplement.parquet` | 约 27 KB | 已退市股票补充收盘价 |
-| `class_example.csv` | 约 6 KB | 分级基金多代码重复披露典型案例（富国中证军工 2015 年中报） |
-| `provider_coverage.csv` / `price_comparison.csv` / `market_crosscheck.csv` | 诊断小表 | 数据源覆盖率与跨源价格核对记录 |
-| `hikyuu_manifest.json` | 快照标识与校验值 | 对应日行情源文件的版本、字节数和 SHA-256 |
-
-### 2. `data/derived/`（程序生成的中间面板）
-完整包省略了中间表。`python run.py` 从头生成以下四张表。仓库另存了在线整理阶段的 `ownership.parquet`，主流程不读取该文件。
-
-- `caps.parquet`：12,000 条样本在各市值窗口下的总市值、A 股总市值与滞后流通市值。
-- `direct_holdings.parquet`：按底层组合去重（`unique_passive`, `unique_broad`）及按关联代码加总（`codes_structured`, `codes_all`）的持股股数汇总。
-- `universe.parquet`：合并市值与持股后的 12,000 行核心底表。
-- `rank_metrics.parquet`：自然日、工作日、月均值、线性插值等排序敏感性变体矩阵。
-
-### 3. `data/reference/`（论文基准数据）
-其中的带宽用于对应的固定带宽估计，系数和图点用于比较。参照读数不参与持股构造、排名或筛选样本。
-
-- `table1.csv` / `appendix9.csv`：论文表 1（3 列）与附表 9（0–2 阶多项式）官方系数与带宽。
-- `figure1_points.csv` / `figure1_line_pixels.csv` / `figure1_line_order.csv`：论文图 1 中 20 个分组散点及拟合曲线的数字化坐标。
+| 文件 | 来源与范围 |
+|---|---|
+| `sources/before.parquet` | [BaoStock](http://baostock.com/) 的调样前快照及首期的上一轮名单，共 16 组，每组 800 只。 |
+| `sources/daily.parquet` | [Hikyuu 日行情](https://huggingface.co/datasets/kinokokkaa/ashare-shsz-market-data/tree/b6743cfbd45a92fa17c55e542c9a028688d4ecd1)及[新浪历史行情](https://money.finance.sina.com.cn/corp/go.php/vMS_MarketHistory/stockid/600000.phtml)补录。1,346 个代码，2,771,429 条不复权收盘价。 |
+| `sources/share_events.parquet` | [东方财富股本变动](https://emweb.securities.eastmoney.com/PC_HSF10/EquityCapital/Index?type=web&code=SH600000)共 39,594 条。取不晚于目标日的最后记录。`ashares` 为 A 股总股数，`tradable` 为流通 A 股数，`freefloat` 为自由流通股数，单位为股。 |

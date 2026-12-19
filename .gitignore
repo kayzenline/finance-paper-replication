@@ -1,23 +1,19 @@
-# Python virtual environments & caches
-.venv/
-.venv-repro/
+# Local environments and working files
+.venv*/
 __pycache__/
 *.py[cod]
-*$py.class
 .pytest_cache/
-
-# Heavy local caches, temporary files & runtime logs
+.ruff_cache/
 cache/
 tmp/
 logs/
-outputs/
-
-# OS & editor artifacts
 .DS_Store
-Thumbs.db
 .vscode/
 .idea/
 
-# Local commercial raw exports (too large and non-redistributable)
-data/原始数据.zip
+# Licensed exports and security-level outputs stay local
+data/*.zip
 data/raw/
+data/原始数据/
+data/指数身份/
+outputs/

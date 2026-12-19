@@ -1,211 +1,154 @@
-"""Offline tests for the archived input and the full reproduction. Standard library only."""
-import contextlib
-import csv
-import gzip
-import io
+"""Offline tests, including data-independent checks of the rank and timing rules."""
+
 import json
-import math
-import sys
-import unittest
-from collections import Counter
 from itertools import product
-from pathlib import Path
-from unittest.mock import patch
+from unittest import TestCase, skipUnless
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-import verify
-from run import verify_sources
+import numpy as np
+import pandas as pd
+import pymupdf
 
-OUT = ROOT / "output"
-D = OUT / "diagnostics"
-
-
-def read_diag(name):
-    opener = gzip.open if name.endswith(".gz") else open
-    with opener(D / name, "rt", encoding="utf-8-sig", newline="") as f:
-        return list(csv.DictReader(f))
+from run import check_public_inputs
+from src.analysis import LOCAL, SPECS, TABLES
+from src.inputs import DATA, EVENTS, ST, read_ifind
+from src.market import asof, review_dates
+from src.model import figure, jump_bounds, rank_pool, running
+from src.replay import verify
+from src.report import PDF
 
 
-class Reproduction(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.rows, cls.periods = verify.observations()
-        cls.estimates = verify.read("table1.csv")
+class Rules(TestCase):
+    def test_review_periods(self):
+        self.assertEqual(
+            tuple(map(str, [d.date() for d in review_dates("2013-12-31")])),
+            ("2012-11-01", "2013-10-30", "2013-10-31", "2013-11-30"),
+        )
+        self.assertEqual(
+            tuple(map(str, [d.date() for d in review_dates("2020-06-30")])),
+            ("2019-05-01", "2020-04-30", "2020-04-30", "2020-05-31"),
+        )
+        self.assertTrue(2 in ST and 3 in ST and 4 not in ST and 13 not in ST)
 
-    def test_sources(self):
-        self.assertEqual(len((ROOT / "data/SHA256SUMS").read_text().splitlines()), 19)
-        verify_sources()
-        d = read_diag("data_coverage.csv")
-        self.assertEqual(len(d), 15)
-        self.assertTrue(all(int(r["csi300"]) == 300 and int(r["csi500"]) == 500 for r in d))
-        self.assertTrue(all(int(r["n_passive"]) == 800 for r in d))
-        self.assertEqual(sum(int(r["n_rows"]) for r in d), 1700632)
-        self.assertEqual(sum(int(r["coverage_159919"]) for r in d), 4500)
-        self.assertEqual(sum(int(r["coverage_510500"]) for r in d), 7498)
+    def test_asof_no_future_observation(self):
+        days = pd.date_range("2013-11-01", periods=5)
+        obs = pd.DataFrame({"value": [10.0, 15.0]}, index=days[[1, 4]])
+        np.testing.assert_allclose(asof(obs, days).value, [np.nan, 10, 10, 10, 15])
 
-    def test_assignment(self):
-        self.assertEqual(len({r["symbol"] for r in self.rows}), 730)
-        self.assertEqual(Counter((r["T"], r["D"]) for r in self.rows),
-                         {(0, 0):1256, (0, 1):244, (1, 0):244, (1, 1):1256})
-        self.assertEqual(sum(int(r["post44"]) for r in self.rows), 1320)
-        self.assertTrue(all(int(r["post44"]) == (257 <= int(r["rank"]) <= 344) for r in self.rows))
-        self.assertTrue(all(r["lag_trade_date"] < r["period"][:7] + "-01" for r in self.rows))
+    def test_actual_identity_not_mechanical_rank(self):
+        k = np.arange(1, 801)
+        code = [f"{v:06d}" for v in k]
+        idx = np.where((k <= 299) | (k == 301), 300, 500)
+        u = pd.DataFrame(
+            {
+                "period": "2013-12-31",
+                "code": code,
+                "review_code": code,
+                "post": idx,
+                "mv_base": 801 - k,
+                "csi300": (idx == 300).astype(int),
+                "st_cutoff": k == 300,
+            }
+        )
+        u.loc[u.index[300], "mv_base"] = u.loc[u.index[299], "mv_base"]
+        a = rank_pool(u.sample(frac=1, random_state=7))
+        q = a[a["rank"].isin([300, 301])]
+        self.assertEqual(a.window.sum(), 200)
+        self.assertEqual(list(q.code), ["000300", "000301"])
+        self.assertEqual(list(q["T"]), [1, 0])
+        self.assertEqual(list(q.csi300), [0, 1])
+        self.assertEqual(list(running(q, "rank")), [0, -1])
+        self.assertEqual(list(running(q, "gap")), [1, -1])
+        b = rank_pool(u, screen="st_cutoff")
+        self.assertEqual(b.loc[b["rank"] == 300, "code"].item(), "000301")
 
-    def test_figure_from_shares(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            verify.figure(self.rows)
-        pts = verify.read("figure1_points.csv")
-        err = [abs(float(p["base"]) - float(p["paper_y"])) for p in pts]
-        summary = json.loads((OUT / "tables/summary.json").read_text())
-        self.assertAlmostEqual(sum(err) / 20, summary["bin_mae"], places=9)
-        self.assertAlmostEqual(summary["left"]-summary["right"], summary["jump"], places=10)
-        self.assertAlmostEqual(summary["jump"], .231995313887, places=8)
-
-    def test_tradable_denominator(self):
-        self.assertEqual(sum(float(r["tradable"]) < float(r["total"]) for r in self.rows), 2309)
-        for r in self.rows:
-            traded = float(r["tradable"])
-            self.assertTrue(0 < traded <= float(r["ashares"]) <= float(r["total"]))
-            self.assertLessEqual(r["share_event_date"], r["period"])
-            self.assertAlmostEqual(100 * float(r["unique_passive"]) / traded, float(r["holding"]), places=8)
-        self.assertEqual({(r["num"],r["den"]) for r in self.estimates}, {("unique_passive","tradable")})
-        fixed = {r["col"]: round(float(r["B"]),4) for r in self.estimates if r["rule"]=="fixed"}
-        self.assertEqual(fixed, {"1":1.5019, "2":1.3975, "3":1.4831})
-
-    def test_paired_denominators(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            verify.check_paired(self.rows, self.periods, self.estimates)
-        pairs = read_diag("denominator_paired.csv")
-        self.assertEqual(len(pairs), 9)
-        for col in ("1","2","3"):
-            full, first, second = (next(r for r in pairs if (r["col"],r["baseline"],r["alternative"]) ==
-                                         (col,old,new)) for old,new in
-                                   (("total","tradable"),("total","ashares"),("ashares","tradable")))
-            self.assertAlmostEqual(float(full["delta_B"]), float(first["delta_B"])+float(second["delta_B"]), places=9)
-            self.assertLess(float(full["delta_lo"]), 0)
-            self.assertGreater(float(full["delta_hi"]), 0)
-        main = next(r for r in pairs if r["col"]=="3" and r["baseline"]=="total" and r["alternative"]=="tradable")
-        self.assertAlmostEqual(float(main["B_before"]), .9855, places=4)
-        self.assertAlmostEqual(float(main["delta_B"]), .4975, places=4)
-        self.assertAlmostEqual(float(main["delta_p"]), .1646, places=4)
-
-    def test_reject_total_as_main(self):
-        rows = verify.read("sample_3000.csv")
-        example = next(r for r in rows if float(r["holding"])-float(r["holding_total"]) > .1)
-        example["holding"] = example["holding_total"]
-        with patch.object(verify, "read", return_value=rows), self.assertRaisesRegex(ValueError, "持股比例"):
-            verify.observations()
-
-    def test_tradable_source_crosscheck(self):
-        audit = read_diag("tradable_source.csv")
-        self.assertEqual(len(audit), len(self.rows))
-        self.assertEqual(sum(r["over_1pct"]=="True" for r in audit), 194)
-        self.assertEqual(sum(r["over_issued_1bp"]=="True" for r in audit), 1)
-        alt = []
-        for obs, r in zip(self.rows, audit):
-            for name in ("period","symbol","rank","share_event_date","tradable","unique_passive"):
-                self.assertEqual(r[name], obs[name])
-            implied = float(r["ts_float"])
-            self.assertGreater(implied, 0)
-            gap = 100*(implied/float(obs["tradable"])-1)
-            self.assertAlmostEqual(gap, float(r["gap_pct"]), places=8)
-            self.assertEqual(abs(gap)>1, r["over_1pct"]=="True")
-            self.assertEqual(implied>float(obs["ashares"])*1.0001, r["over_issued_1bp"]=="True")
-            y = 100*float(obs["unique_passive"])/implied
-            self.assertAlmostEqual(y, float(r["holding_implied"]), places=8)
-            alt.append(dict(obs,Y=y))
-        fits = [r for r in read_diag("reported_field_check.csv") if r["field"]=="holding_implied"]
-        self.assertEqual([r["col"] for r in fits], ["1","2","3"])
-        for fit in fits:
-            self.assertEqual(fit["den"],"ts_float")
-            with contextlib.redirect_stdout(io.StringIO()):
-                verify.table(alt, self.periods, fit, verbose=False)
-        self.assertAlmostEqual(float(fits[-1]["B"]), 1.4874, places=4)
-
-    def test_table_from_shares(self):
-        self.assertEqual({(r["rule"], r["col"]) for r in self.estimates},
-                         set(product(["fixed", "mserd"], ["1", "2", "3"])))
-        fixed = sorted((r for r in self.estimates if r["rule"] == "fixed"), key=lambda r:r["col"])
-        self.assertEqual([int(r["eff_n"]) for r in fixed], [1215, 1485, 1335])
-        for row in self.estimates:
-            with self.subTest(rule=row["rule"], col=row["col"]), contextlib.redirect_stdout(io.StringIO()):
-                verify.table(self.rows, self.periods, row)
-                self.assertAlmostEqual(float(row["A"])*float(row["B"]), float(row["RF"]), places=9)
-        for j, row in enumerate(fixed, 1):
-            for obs in self.rows:
-                w = max(0., 1.-abs(obs["x"])/float(row["h"]))
-                self.assertAlmostEqual(w, float(obs[f"tri{j}"]), places=10)
-                if w == 0:
-                    self.assertEqual(float(obs[f"weight{j}"]), 0.)
-        for row in read_diag("direct_2sls.csv"):
-            for tag in ("A", "RF", "B"):
-                self.assertLess(float(row[tag + "_abs_diff"]), 1e-8)
-
-    def test_reject_perturbed_coefficient(self):
-        row = dict(self.estimates[0])
-        row["B"] = str(float(row["B"]) + .1)
-        with self.assertRaises(ValueError):
-            verify.table(self.rows, self.periods, row)
-
-    def test_grid_and_diagnostics(self):
-        rows = read_diag("specification_grid.csv.gz")
-        self.assertEqual(len(rows), 18240)
-        self.assertTrue(all((r["diagnostic"]=="True") == r["num"].startswith("codes_") for r in rows))
-        self.assertEqual(len(read_diag("denominator_check.csv")), 252)
-        loo = read_diag("omit_one_period.csv")
-        self.assertEqual({r["omitted"] for r in loo}, set(self.periods))
-        self.assertTrue(all(float(r["B"]) > 0 for r in loo))
-        self.assertEqual(sum(float(r["B_p"]) < .05 for r in loo), 2)
-        dup = read_diag("shared_position.csv")
-        self.assertEqual({r["fund"] for r in dup}, {"160806","150098"})
-        self.assertEqual(len({(r["period"],r["code"],r["portfolio"],r["held"]) for r in dup}), 1)
-
-    def test_offline_comparison(self):
-        page = (OUT / "图1与表1_参数对照.html").read_text(encoding="utf-8")
-        data = json.loads(page.split('id="trial-data">',1)[1].split('</script>',1)[0])
-        dims = [list(dict(items)) for items in data["choices"].values()]
-        self.assertEqual([len(x) for x in dims], [8,2,4,3,2])
-        default = "|".join(d[0] for d in dims)
-        self.assertEqual(default,"mvA30_carry|unique_passive|tradable|rank|fixed")
-        self.assertAlmostEqual(data["windows"][default][2]["B"], 1.4831, places=4)
-        self.assertEqual(set(data["windows"]), {"|".join(key) for key in product(*dims)})
-        self.assertEqual(set(data["graphs"]), {"|".join(key) for key in product(*dims[:3])})
-        results = read_diag("explorer_regressions.csv.gz")
-        self.assertEqual(len(results), 1152)
-        self.assertNotIn("codes_all", page)
-        for key, graph in data["graphs"].items():
-            self.assertEqual(sum(graph["counts"]), graph["n"])
-            self.assertEqual(len(graph["y"]), 20)
-            self.assertTrue(all(n>0 for n in graph["counts"]))
-            self.assertAlmostEqual(graph["knots"][0][-1]-graph["knots"][1][0], graph["jump"], places=8)
-        for r in results:
-            key = "|".join(r[k] for k in data["choices"])
-            entry = data["windows"][key][int(r["col"])-1]
-            for name, value in entry.items():
-                self.assertTrue(math.isfinite(value))
-                self.assertAlmostEqual(value, float(r[name]), places=7)
-        models = read_diag("explorer_comparison.csv")
-        self.assertEqual(len(models),384)
-        base = [r for r in models if r["num"]=="unique_passive" and r["den"]=="tradable"]
-        self.assertEqual(len(base),48)
-        self.assertAlmostEqual(min(float(r["B3_p"]) for r in base),.0508, places=4)
-        best = min(models,key=lambda r:float(r["six_mape"]))
-        self.assertEqual(int(best["n"]),2940)
-        self.assertAlmostEqual(float(best["B3"]),4.9632,places=4)
-
-    def test_outputs(self):
-        for name in ["figure1", "figure1_comparison", "figure1_denominators", "table1"]:
-            self.assertTrue((OUT / "figures" / (name+".png")).read_bytes().startswith(b"\x89PNG"))
-            self.assertIn("<svg", (OUT / "figures" / (name+".svg")).read_text(encoding="utf-8")[:1200])
-        self.assertTrue((OUT / "pdf/图1与表1_复现报告.pdf").read_bytes().startswith(b"%PDF"))
-        self.assertIn("1.4831", (OUT / "tables/table1.tex").read_text(encoding="utf-8"))
-
-    @unittest.skipUnless((D / "table1_R.csv").is_file(), "R exports not included in this run")
-    def test_r(self):
-        with contextlib.redirect_stdout(io.StringIO()):
-            verify.check_r_exports()
+    def test_jump_bounds_against_exhaustive_corners(self):
+        r = np.arange(201, 401)
+        a = pd.DataFrame({"rank": r, "x": 300 - r, "holding": (r / 100) ** 2})
+        a.loc[[4, 108, 181], "holding"] = np.nan
+        lo, hi = jump_bounds(a)
+        corners = []
+        for vals in product([0, 100], repeat=3):
+            g = a.copy()
+            g.loc[[4, 108, 181], "holding"] = vals
+            corners.append(figure(g)[2]["jump"])
+        np.testing.assert_allclose([lo, hi], [min(corners), max(corners)], atol=1e-10)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class ReleasedResults(TestCase):
+    def test_public_estimates(self):
+        check_public_inputs()
+        verify()
+        specs = pd.read_csv(TABLES / "cleaning.csv").set_index("case")
+        self.assertEqual(set(specs.index), {s.case for s in SPECS})
+        self.assertEqual(specs.loc["base", "n"], 3000)
+        self.assertEqual(specs.loc["base", "eff_n"], 1335)
+        self.assertEqual(specs.loc["joint", "eff_n"], 1320)
+        self.assertEqual(specs.loc["tails", "new_in_window"], 2)
+        for k in ("last", "before", "last_joint", "before_joint"):
+            self.assertLess(specs.loc[k, "jump_max"], 0)
+        for k in ("base", "joint"):
+            self.assertGreater(specs.loc[k, "jump"], 0)
+        self.assertEqual(specs.loc["st_cutoff", "new_in_window"], 0)
+        self.assertEqual(specs.loc["base", "B3"], specs.loc["st_cutoff", "B3"])
+
+    def test_membership_and_coverage(self):
+        p = pd.read_csv(TABLES / "periods.csv")
+        self.assertEqual(p.period.tolist(), list(EVENTS.values()))
+        for col, count in {
+            "n300": 300,
+            "n500": 500,
+            "window_n": 200,
+            "window_300": 100,
+            "st_cutoff": 0,
+            "no_passive": 0,
+        }.items():
+            self.assertTrue(p[col].eq(count).all())
+        total = p.select_dtypes("number").sum()
+        self.assertEqual((total.before_up, total.before_down, total.before_external_in), (115, 219, 233))
+        self.assertEqual((p.last_up.iloc[1:].sum(), p.last_down.iloc[1:].sum()), (107, 210))
+        self.assertEqual((total.last_up, total.last_down), (116, 219))
+        self.assertEqual((total.fallback, total.window_fallback), (740, 175))
+        self.assertEqual((total.st_effective, total.st_report_raw, total.st_report), (1, 3, 4))
+        self.assertEqual(total.window_st_report, 2)
+        f = pd.read_csv(TABLES / "flows.csv")
+        for stage in ("last", "before"):
+            flows = f[f.scope.eq("all") & f.timing.eq(stage)]
+            for idx in (300, 500):
+                self.assertEqual(flows[flows.origin.eq(idx)].n.sum(), idx * 15)
+                self.assertEqual(flows[flows.post.eq(idx)].n.sum(), idx * 15)
+
+    def test_limits(self):
+        summary = json.loads((TABLES / "summary.json").read_text(encoding="utf-8"))
+        self.assertLess(summary["passive_max"], summary["broad_max"])
+        self.assertLess(summary["broad_max"], 22.3128)
+        self.assertLess(summary["balanced_upper"], summary["paper_bin_mean"])
+        self.assertEqual(summary["changed_codes"], 1)
+
+    def test_pdf(self):
+        with pymupdf.open(PDF) as doc:
+            self.assertEqual(len(doc), 3)
+            for page, words in zip(doc, [["1.1825", "2.0006"], ["115", "219"], ["12.0304", "22.3128"]]):
+                for word in words:
+                    self.assertIn(word, page.get_text())
+                self.assertNotIn("\ufffd", page.get_text())
+                for block in page.get_text("blocks"):
+                    self.assertTrue(page.rect.contains(pymupdf.Rect(block[:4])))
+
+
+class PrivateData(TestCase):
+    @skipUnless((DATA / "指数身份.zip").exists(), "可选的本地 iFinD 名单")
+    def test_ifind(self):
+        post, effective, _ = read_ifind(DATA / "指数身份.zip")
+        self.assertEqual((len(post), len(effective)), (12000, 15))
+        self.assertEqual(post.groupby("period").symbol.nunique().min(), 800)
+        self.assertEqual(effective["2015-12-31"], pd.Timestamp("2015-12-14"))
+
+    @skipUnless((LOCAL / "current_800.csv").exists(), "可选的本地逐股表")
+    def test_holdings(self):
+        p = pd.read_csv(LOCAL / "current_800.csv", dtype={"code": str, "review_code": str})
+        self.assertEqual((len(p), p.passive.isna().sum()), (12000, 0))
+        np.testing.assert_allclose(p.holding, 100 * p.passive / p.wind_a.fillna(p.public_a))
+        self.assertEqual(
+            p.loc[p.code.ne(p.review_code), ["review_code", "code"]].values.tolist(), [["000024", "001979"]]
+        )
+        self.assertEqual((p.window.sum(), (p.window & p.before.eq(500) & p.post.eq(300)).sum()), (3000, 92))
