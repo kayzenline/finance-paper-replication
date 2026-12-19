@@ -257,8 +257,8 @@ def sixth(c,d):
         '与表 2 每侧固定取 44 名相差第 256 名。图 1 的分组、曲线与表 1 的系数都经过独立算法交叉核验。'],9.05,15.3)
     section(c,518,'数据与方法链接','点击名称查看来源')
     sources=[
-     [('期刊原文','https://www.jryj.org.cn/CN/abstract/abstract1584.shtml'),
-      ('官方附录','https://www.jryj.org.cn/fileup/1002-7246/SUPPL/20260227140057.pdf'),
+     [('期刊原文','http://www.jryj.org.cn/CN/abstract/abstract1584.shtml'),
+      ('官方附录','http://www.jryj.org.cn/fileup/1002-7246/SUPPL/20260227140057.pdf'),
       ('国泰安字段手册','https://file.csmar.com/group1/M00/AA/99/CuIKV2XAnKiABeLbAB4nDGC5Ano840.pdf#page=24'),
       ('沪深 300 选样说明','https://www.csrc.gov.cn/hunan/c105686/c1294154/content.shtml')],
      [('成分权重','https://www.dolthub.com/repositories/chenditc/investment_data'),

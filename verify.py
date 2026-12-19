@@ -64,6 +64,12 @@ def observations():
         check(len(group), 200, period)
         for k, r in enumerate(sorted(group, key=lambda s: -float(s['mv'])), 201):
             check(k, r['rank'], '市值顺序')
+            check(300-k, r['x'], '运行变量')
+            check(k-300, r['x_plot'], '图中横轴')
+            check(int(k <= 300), r['T'], '断点归属')
+            check(1 + (k-201)//10, r['bin'], '作图组号')
+            if r['index_code'] not in {'399300.SZ', '000905.SH'}:
+                raise ValueError(f"成分指数代码异常 {r['index_code']}")
             r['x'] = 300 - k
             r['T'] = int(k <= 300)
             r['D'] = int(r['index_code'] == '399300.SZ')
@@ -154,6 +160,43 @@ def table(rows, periods, target):
           f"B={B:.4f}  z={B/sqrt(vB):.4f}")
 
 
+def check_r_exports():
+    """若附有 R 的独立估计，按键核对，保留不安装 R 也能验证主样本的用法。"""
+    diag = HERE.parent / 'diagnostics'
+    specs = [
+        ('table1', ('rule', 'col'), ('h', 'b', 'eff_n', 'A', 'A_se', 'A_z', 'A_p',
+                                   'B', 'B_se', 'B_z', 'B_p', 'A_rb', 'A_rb_se', 'B_rb', 'B_rb_se')),
+        ('figure1_points', ('bin',), ('x', 'n', 'base')),
+        ('figure1_curves', ('side', 'x'), ('base',)),
+    ]
+    if not any((diag / (name + '_R.csv')).exists() for name, _, _ in specs):
+        print('未附 R 结果，跳过跨语言比对。可运行 Rscript reestimate.R --check 生成。')
+        return
+    for name, keys, cols in specs:
+        def index(rows):
+            out = {}
+            for row in rows:
+                key = tuple(round(float(row[k]), 7) if k == 'x' else row[k] for k in keys)
+                if key in out:
+                    raise ValueError(f'{name} 有重复键 {key}')
+                out[key] = row
+            return out
+        original = index(read(name + '.csv'))
+        with (diag / (name + '_R.csv')).open(encoding='utf-8-sig', newline='') as f:
+            rerun = index(csv.DictReader(f))
+        if original.keys() != rerun.keys():
+            raise ValueError(f'{name} 的 Python 与 R 输出键不一致')
+        largest = 0.
+        for key, ref in original.items():
+            for col in cols:
+                expected, value = float(ref[col]), float(rerun[key][col])
+                tol = 1e-5 if col in ('h','b') else 2e-7 if name == 'table1' else 1e-8
+                if not isclose(expected, value, abs_tol=tol, rel_tol=0.):
+                    raise ValueError(f'{name} {key} {col} 复算不一致，Python {expected}，R {value}')
+                largest = max(largest, abs(expected-value))
+        print(f'与 R 存档对照    {name}    {len(original)} 行，最大绝对差 {largest:.3g}')
+
+
 if __name__ == '__main__':
     data, periods = observations()
     figure(data)
@@ -161,4 +204,5 @@ if __name__ == '__main__':
     check(len(records), 6, '带宽与列的组合数')
     for record in records:
         table(data, periods, record)
+    check_r_exports()
     print('核验通过。带宽直接取自结果文件，带宽选择和偏差校正可用 run.py 重估。')

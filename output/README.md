@@ -1,6 +1,8 @@
 # `output/` 复现产物目录说明
 
-本目录存放 `python run.py`（及 `Rscript reestimate.R`）生成的全部最终图表、核心回归数据表、敏感性诊断表、研究复现报告 PDF 以及本地交互式参数对照页。
+[六页报告](pdf/图1与表1_复现报告.pdf) · [图 1 对照](figures/figure1_comparison.png) · [表 1](figures/table1.png) · [核算工作簿](图1与表1_数据与核算.xlsx) · [复现步骤与参数](../docs/复现步骤与参数.md)
+
+本目录存放图表、核心样本、敏感性试验、报告与离线交互页。工作簿单独导出。R 的校验结果由 `Rscript reestimate.R --check` 生成。
 
 ---
 
@@ -10,6 +12,7 @@
 output/
 ├── pdf/
 │   └── 图1与表1_复现报告.pdf          # 6页出版级矢量复现报告（含主结果、敏感性、去重审计与分母检验）
+├── 图1与表1_数据与核算.xlsx          # 4 个工作表，黄色持股数单元格可在副本中编辑
 ├── 图1与表1_参数对照.html              # 离线交互式网页，支持切换 384 组去重设定实时对比表 1 与图 1
 ├── figures/                           # 矢量与高清位图（均提供 .png 与 .svg 双格式）
 │   ├── figure1.{png,svg}              # 主方案复现图 1
@@ -43,6 +46,6 @@ output/
 ## 阅读建议
 
 1. **快速了解全貌**：直接打开 [pdf/图1与表1_复现报告.pdf](pdf/图1与表1_复现报告.pdf)。
-2. **交互式探索参数影响**：在浏览器中打开 [图1与表1_参数对照.html](图1与表1_参数对照.html)。
+2. **交互式探索参数影响**：将[交互页](图1与表1_参数对照.html)下载到本地再用浏览器打开，也可从[发布页直接下载](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.0.0/parameters.html)。
 3. **核对具体回归样本与系数**：查看 `tables/sample_3000.csv`、`tables/table1.csv` 以及 `diagnostics/table1_R.csv`。
-4. **检索最接近论文原值的口径**：分析 `diagnostics/exploratory_matches.csv` 与 `diagnostics/specification_grid.csv.gz`。
+4. **检索最接近论文原值的口径**：先查阅[去重方案](diagnostics/explorer_comparison.csv)，再分析[完整网格](diagnostics/specification_grid.csv.gz)。含 `codes_` 的设定刻意重复统计部分持仓，只供诊断。

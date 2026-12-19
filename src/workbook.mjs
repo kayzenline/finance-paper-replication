@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 const root=process.cwd();
 const scratch=path.join(root,'tmp','excel');
 const data=JSON.parse(await fs.readFile(path.join(scratch,'inputs.json'),'utf8'));
-const xdir=process.env.REPRO_XLSX_DIR || path.join(root,'outputs','01a286a7-ca3f-7133-bb6c-e3d06e0cea43');
+const xdir=process.env.REPRO_XLSX_DIR || path.join(root,'outputs','workbook');
 await fs.mkdir(xdir,{recursive:true});
 const wb=Workbook.create();
 const [t,p,s,a]=['表1','图1','参数试验','样本'].map(x=>wb.worksheets.add(x));

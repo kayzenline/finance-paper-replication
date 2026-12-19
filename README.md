@@ -1,129 +1,77 @@
-# 指数基金是否稳定了股价？——图 1 与表 1 公开数据实证复现
+# 指数基金是否稳定了股价？｜图 1 与表 1 复现
 
-本项目是对论文《指数基金是否稳定了股价？——来自断点回归的证据》（申宇、王博煊、杨青青、毛希林，《金融研究》2026 年第 2 期，总第 548 期，第 188–206 页）中**图 1**与**表 1**的离线可复现工程实现。
+[完整复现包](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.0.0/finance-paper-replication-v1.0.0.zip) · [仅下载结果](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.0.0/finance-paper-results-v1.0.0.zip) · [阅读报告](output/pdf/图1与表1_复现报告.pdf) · [复现流程与参数](docs/复现步骤与参数.md) · [数据来源](docs/数据来源与核验.md)
 
-项目基于公开市场快照数据（2013 年 12 月至 2020 年 12 月，共 15 次半年度成分股调样、12,000 条成分股期次观测、核心窗口 3,000 条观测），系统重建了沪深 300 尾部（“凤尾”）与中证 500 头部（“鸡头”）的**模糊断点回归（Fuzzy RDD）**，并完成了 18,240 组清洗口径网格排查、多份额基金去重审计、分母敏感性检验以及 R 语言独立交叉验证。
+跨过市值排名第 300 名的门槛后，股票入选沪深 300 的概率和指数基金持股比例怎样变化？本项目用公开数据复算申宇、王博煊、杨青青、毛希林（2026）在《金融研究》发表的[《指数基金是否稳定了股价？——来自断点回归的证据》](http://www.jryj.org.cn/CN/abstract/abstract1584.shtml)第 194 页的图 1 和表 1。
 
----
+**复现了断点方向和入选概率上升，未复现原文持股效应的大小及 5% 显著性。** 按总股本计算，表 1 第（3）列估计入选沪深 300 对持股比例的影响为 **0.9855 个百分点**，原文为 **4.9596 个百分点**。图 1 和表 1 只检验入选与持股的关系，无法单独判断股价是否更稳定。
 
-## 核心复现结果速览
+## 查看结果
 
-| 方案口径 | 表 1 Panel A (`T → CSI300`) Col (1)/(2)/(3) | 表 1 Panel B (`CSI300 → Holding%`) Col (1)/(2)/(3) | 表 2 带宽 ±44 均值 / 标准差 / 最大值 | 图 1 分组相关性 / `MAE` |
-| :--- | :---: | :---: | :---: | :---: |
-| **论文原值（基准）** | `0.2523** / 0.2639** / 0.2601**` | `5.2279** / 4.4330** / 4.9596**` | `2.15% / 2.50% / 22.31%` | `1.000 / 0.000` |
-| **主方案（严格按组合去重 / 总股本）** | `0.4083*** / 0.3869*** / 0.3922***` | `1.0827* / 0.9048 / 0.9855` | `1.32% / 1.17% / 8.17%` | `0.931 / 0.899` |
-| **诊断方案（自然日 + 关联代码直加 / 总股本）** | `0.2549 / 0.2624 / 0.2676` | `5.2350 / 4.3818 / 5.1943` | `2.23% / 2.51% / 21.54%` | `0.834 / 0.126` |
-| **分母对照（严格去重 / 自由流通股本）** | `0.2490 / 0.2572 / 0.2604` | `5.3161 / 4.1396 / 4.9632` | `2.82%`（偏高） | `— / 0.629` |
+[![图 1 对照图。论文数字化读数和公开样本估计均在第 300 名处向右下跳，复现的持股水平较低。](output/figures/figure1_comparison.png)](output/figures/figure1_comparison.png)
 
-> **关键发现**：公开数据严格去重后，断点方向与图 1 形态与论文高度一致（相关系数 `0.931`），但持股比例水平偏低。进一步审计表明，分级基金（母基金与 A/B 份额）及多份额代码的跨代码重复计入（如富国中证军工 2015 年中报）以及停牌日市值填充规则，是决定复现数值与原文贴合度的核心变量。详细分析见 [output/pdf/图1与表1_复现报告.pdf](output/pdf/图1与表1_复现报告.pdf)。
+**图 1**　原图的 20 个分组点与复算点的相关系数为 **0.931**，平均绝对误差为 **0.899 个百分点**。断点两侧拟合值之差为 0.1758 个百分点，原图读数约为 0.260 个百分点。原图坐标只用于对照。
 
----
+**表 1**　A 表示入选概率的变化，B 表示入选对持股比例的估计影响，单位为百分点。以下各列使用论文公布的带宽，括号内列号与原文相同。
 
-## 端到端架构与复现流程图
+| 估计项 | 原文 | 基准复现 | 探索性对照 |
+|:---|---:|---:|---:|
+| A（1） | 0.2523 | 0.4083 | 0.2490 |
+| A（2） | 0.2639 | 0.3869 | 0.2572 |
+| A（3） | 0.2601 | 0.3922 | 0.2604 |
+| B（1） | 5.2279 | 1.0827 | 5.3161 |
+| B（2） | 4.4330 | 0.9048 | 4.1396 |
+| **B（3）** | **4.9596** | **0.9855** | **4.9632** |
+| B（3）双侧 p 值 | < 0.05 | 0.1115 | 0.0888 |
+| 窗口内观测数 | 3,000 | 3,000 | 2,940 |
 
-```mermaid
-flowchart TD
-    subgraph S1["1. 原始与基准数据层 (data/)"]
-        A1["data/sources/<br/>成分股·日行情·股本变动·基金持仓快照"]
-        A2["data/SHA256SUMS<br/>输入完整性校验"]
-        A3["data/reference/<br/>论文表1·图1·附表9基准坐标"]
-    end
+基准复现按基金投资组合去重，以公司总股本作分母。第（3）列有 1,335 条正权重观测，B 的 95% 置信区间为 [−0.2282, 2.1993] 个百分点。
 
-    subgraph S2["2. 清洗与面板构建层 (src/)"]
-        B1["panel.py<br/>15期市值窗口·停牌处理·流通市值控制项"]
-        B2["ownership.py & fund_reports.py<br/>剔除ETF联接·跨代码组合去重"]
-        B3["rank_variants.py<br/>多口径A股日均市值排序变体"]
-        B4["data/derived/<br/>universe / caps / direct_holdings / rank_metrics"]
-    end
+> **为什么 4.9632 只能用于对照？** 该设定从 384 组去重方案中事后筛出。它改用自然日平均市值、断点两侧从 ±1 开始计分、自由流通股本作分母，并剔除 60 条分母无效的记录。六个系数平均绝对相对误差为 2.06%，但样本和持股比例的含义已改变，B（3）仍未达到 5% 显著性。
 
-    subgraph S3["3. 计量识别与网格校验层 (src/ & R)"]
-        C1["model.py & analysis.py<br/>Fuzzy RDD (p=3, 三角核, CR1聚类)"]
-        C2["explore.py & denominators.py<br/>18,240组设定网格 & 分母敏感性检验"]
-        C3["explorer.py<br/>384组去重交互方案估计"]
-        C4["reestimate.R & verify.py<br/>R语言rdrobust独立交叉复核"]
-    end
+| 需要的材料 | 入口 |
+|---|---|
+| 论文格式的图表 | [图 1](output/figures/figure1.png) · [表 1](output/figures/table1.png) · [矢量图](output/figures/) · [LaTeX 表格](output/tables/table1.tex) |
+| 复核数据和估计值 | [Excel 工作簿](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.0.0/results.xlsx) · [3,000 行样本](output/tables/sample_3000.csv) · [分组点](output/tables/figure1_points.csv) · [回归结果](output/tables/table1.csv) |
+| 更换参数 | [下载离线交互页](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.0.0/parameters.html) 后用浏览器打开 · [384 组估计](output/diagnostics/explorer_comparison.csv) · [18,240 组筛查](output/diagnostics/specification_grid.csv.gz) |
+| 追溯差异 | [分母检验](output/diagnostics/denominator_check.csv) · [逐期剔除](output/diagnostics/omit_one_period.csv) · [R 独立复算](output/diagnostics/table1_R.csv) · [全部结果目录](output/README.md) |
 
-    subgraph S4["4. 成果输出层 (output/)"]
-        D1["output/figures/<br/>图1与表1矢量图 (PNG/SVG)"]
-        D2["output/tables/<br/>sample_3000·table1.csv/tex·summary.json"]
-        D3["output/diagnostics/<br/>34项审计与网格诊断表"]
-        D4["output/pdf/ & 交互页<br/>6页复现报告PDF & 参数对照HTML"]
-    end
+## 快速复现
 
-    A1 --> A2
-    A2 --> B1
-    A2 --> B2
-    B1 --> B3
-    B1 --> B4
-    B2 --> B4
-    B3 --> B4
-    B4 --> C1
-    A3 --> C1
-    B4 --> C2
-    A3 --> C2
-    B4 --> C3
-    C1 --> C4
-    C1 --> D1
-    C1 --> D2
-    C2 --> D3
-    C3 --> D4
-    D1 --> D4
-    D2 --> D4
-```
-
----
-
-## 目录架构总览
-
-| 目录 / 文件 | 职责定位 | 详细架构文档 |
-| :--- | :--- | :--- |
-| **`src/`** | 核心源码目录（24 个模块），覆盖数据采集、清洗去重、RDD 建模、网格排查与报告绘制 | [src/README.md](src/README.md) |
-| **`data/`** | 分层数据目录，含 `sources/` 离线快照、`derived/` 衍生面板与 `reference/` 论文基准 | [data/README.md](data/README.md) |
-| **`output/`** | 全部复现产物，含图表、核心数据表、34 份诊断表、6 页 PDF 报告与交互对照页 | [output/README.md](output/README.md) |
-| **`docs/`** | 扩展文档、方法论笔记与补充说明归档目录 | [docs/README.md](docs/README.md) |
-| **`tests/`** | 自动化校验与回归测试扩展目录 | [tests/README.md](tests/README.md) |
-| **`run.py`** | 一键离线复现总入口，内置 SHA-256 校验与多模式开关 | — |
-| **`verify.py`** | 全链路结果核验脚本（校验样本量、代数恒等式与 R/Python 误差） | — |
-| **`reestimate.R`** | R 语言 `rdrobust` 独立复算脚本，用于交叉验证 Python 估计精度 | — |
-| **`重跑复现.command`** | macOS 双击启动脚本，自动激活环境并运行 `run.py` | — |
-| **`requirements*.txt`** | Python 依赖清单（核心离线依赖、锁定版本与可选抓取依赖） | — |
-
-> 注：本地大体积缓存与运行目录（`.venv/`、`cache/`、`tmp/`、`logs/`、`outputs/`）已通过 `.gitignore` 排除，不纳入版本库。
-
----
-
-## 快速开始
-
-### 1. 安装依赖
+从 [v1.0.0 发布页](https://github.com/kayzenline/finance-paper-reproduce/releases/tag/v1.0.0) 下载完整复现包，解压后进入含 `run.py` 的目录。也可以直接获取同一版源码和数据。
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+git clone --depth 1 --branch v1.0.0 https://github.com/kayzenline/finance-paper-reproduce.git
+cd finance-paper-reproduce
 ```
 
-### 2. 离线一键复现
+**只核对已发布的结果**　完整包和结果包都可以运行第一条命令，用 Python 标准库从股票持股数、总股本与排名复算图表。第二条命令在完整包或仓库中运行，还会检查输入快照和参数试验。
 
 ```bash
-# 完整复现（含 18,240 组设定网格、交互对照页与 6 页 PDF 报告）
-python run.py
-
-# 快速复现主方案与报告（跳过完整设定网格）
-python run.py --quick
-
-# 仅计算数据与回归结果，不绘图或生成 PDF
-python run.py --numbers-only
-
-# 自行替换输入数据后的数值实验模式
-python run.py --changed-inputs
+python3 -S verify.py
+python3 -S -m unittest discover -s tests -v
 ```
 
-### 3. 独立核验（Python + R）
+**从快照重建**　推荐 Python 3.12。首次安装依赖需要联网，之后可以离线运行。建议在副本中操作，程序会改写同名结果。
 
 ```bash
-# 运行自动化核验脚本
-python verify.py
-
-# 使用 R 语言 rdrobust 包交叉验证表 1（需安装 rdrobust）
-Rscript reestimate.R
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python run.py
+.venv/bin/python -S verify.py
 ```
+
+- 快速复算可用 `run.py --quick`，跳过完整网格和交互页批量估计。只需数值可加 `--numbers-only`。
+- Windows 下用 `py -3.12 -m venv .venv` 创建环境，将 `.venv/bin/python` 换为 `.venv\Scripts\python.exe`。macOS 也可使用 [重跑复现.command](重跑复现.command)。
+- 可选的 R 交叉核验需安装 `rdrobust`，然后运行 `Rscript reestimate.R --check`。详见[环境、参数与单项试验](docs/复现步骤与参数.md)。
+
+## 从成分名单到图表
+
+1. **重建排名。** 合并 2013 年 12 月至 2020 年 12 月的 15 期沪深 300 和中证 500 名单，每期 800 只。按考察期日均 A 股市值降序排列，保留每期第 201–400 名，共 3,000 条观测、730 只股票。
+2. **计算持股。** 按报告期识别被动指数基金，同一组合对同一股票只计一次。以持股数除以报告期末公司总股本，再乘 100。
+3. **画图和估计。** 图 1 每侧分 10 组，分别拟合三次曲线。表 1 用模糊断点回归，以排名门槛作为实际入选的工具变量，使用三角核和按公司聚类的标准误。
+4. **核对与试验。** 分别核对论文带宽和自动带宽下的结果。18,240 组筛查包含用于识别重复计入的诊断设定，另有 384 组去重方案可交互查看。两组有重合。
+
+原文使用 Wind 与国泰安 CSMAR。这里使用公开替代数据，无法保证还原作者当时的历史基金分类、逐股排名和软件参数。数据来源与处理规则见[字段及核验记录](docs/数据来源与核验.md)。论文与第三方数据的权利归各自权利人，使用时请核对相应来源条款。
+
+[期刊附录](http://www.jryj.org.cn/fileup/1002-7246/SUPPL/20260227140057.pdf) · [流程图与文档索引](docs/README.md) · [数据结构](data/README.md) · [源码说明](src/README.md) · [测试](tests/README.md) · [发布包校验](docs/发布包校验.md)

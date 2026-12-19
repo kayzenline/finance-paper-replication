@@ -48,7 +48,7 @@ flowchart LR
 ## 子目录与核心文件说明
 
 ### 1. `data/sources/`（原始输入快照）
-运行 `python run.py` 时会自动对照 `data/SHA256SUMS` 校验以下核心文件的哈希值：
+标准运行按 [SHA256SUMS](SHA256SUMS) 检查 14 个来源文件与 5 个参照文件。下表列出来源快照，详细出处和样本覆盖情况请看[数据来源与核验](../docs/数据来源与核验.md)。
 
 | 文件 | 规模 / 维度 | 内容说明 |
 | :--- | :--- | :--- |
@@ -62,18 +62,18 @@ flowchart LR
 | `supplement.parquet` | 约 27 KB | 已退市股票补充收盘价 |
 | `class_example.csv` | 约 6 KB | 分级基金多代码重复披露典型案例（富国中证军工 2015 年中报） |
 | `provider_coverage.csv` / `price_comparison.csv` / `market_crosscheck.csv` | 诊断小表 | 数据源覆盖率与跨源价格核对记录 |
-| `论文附录.pdf` | 9 页 PDF | 论文官方附录（含变量计算公式与附表 1–9） |
+| `hikyuu_manifest.json` | 快照标识与校验值 | 对应日行情源文件的版本、字节数和 SHA-256 |
 
 ### 2. `data/derived/`（程序生成的中间面板）
-由 `src/panel.py`、`src/ownership.py` 与 `src/rank_variants.py` 自动生成，删除后可通过 `python run.py` 无损重建：
+完整包省略了中间表。`python run.py` 从头生成以下四张表。仓库另存了在线整理阶段的 `ownership.parquet`，主流程不读取该文件。
 
 - `caps.parquet`：12,000 条样本在各市值窗口下的总市值、A 股总市值与滞后流通市值。
-- `direct_holdings.parquet` / `ownership.parquet`：按底层组合去重（`unique_passive`, `unique_broad`）及按关联代码加总（`codes_structured`, `codes_all`）的持股股数汇总。
+- `direct_holdings.parquet`：按底层组合去重（`unique_passive`, `unique_broad`）及按关联代码加总（`codes_structured`, `codes_all`）的持股股数汇总。
 - `universe.parquet`：合并市值与持股后的 12,000 行核心底表。
 - `rank_metrics.parquet`：自然日、工作日、月均值、线性插值等排序敏感性变体矩阵。
 
 ### 3. `data/reference/`（论文基准数据）
-仅用于评估复现误差，绝不参与任何样本筛选或回归拟合：
+其中的带宽用于对应的固定带宽估计，系数和图点用于比较。参照读数不参与持股构造、排名或筛选样本。
 
 - `table1.csv` / `appendix9.csv`：论文表 1（3 列）与附表 9（0–2 阶多项式）官方系数与带宽。
 - `figure1_points.csv` / `figure1_line_pixels.csv` / `figure1_line_order.csv`：论文图 1 中 20 个分组散点及拟合曲线的数字化坐标。

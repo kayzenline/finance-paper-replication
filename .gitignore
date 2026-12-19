@@ -1,5 +1,6 @@
 # Python virtual environments & caches
 .venv/
+.venv-repro/
 __pycache__/
 *.py[cod]
 *$py.class
