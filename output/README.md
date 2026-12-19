@@ -27,7 +27,10 @@ output/
 │   ├── figure1_points.csv             # 图 1 的 20 个分组散点数据
 │   ├── figure1_curves.csv             # 图 1 左右两侧局部三次多项式曲线坐标
 │   └── summary.json                   # 核心复现指标机器可读摘要
-└── diagnostics/                       # 36 份核验和敏感性试验明细
+└── diagnostics/                       # 39 份核验和敏感性试验明细
+    ├── cleaning_summary.csv           # 23 项清洗/异常标记在底池、主样本和 ±44 窗口中的计数
+    ├── cleaning_flags_sample.csv      # 3,000 行主样本逐股逐期的布尔清洗标记
+    ├── cleaning_sensitivity.csv       # 42 组设定（排名前/窗口内剔除、缩尾、分子与排序）对照结果
     ├── specification_grid.csv.gz      # 18,240 组清洗/排序/持股设定全网格结果
     ├── explorer_comparison.csv        # 384 组去重设定对比明细
     ├── explorer_summary.csv           # 按分子/分母口径汇总的显著性与误差统计
@@ -51,7 +54,7 @@ output/
 ## 阅读建议
 
 1. 快速了解结果可打开 [pdf/图1与表1_复现报告.pdf](pdf/图1与表1_复现报告.pdf)。
-2. 要交互查看参数影响，请将[交互页](图1与表1_参数对照.html)下载到本地再用浏览器打开，也可从[发布页直接下载](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/parameters.html)。
+2. 要交互查看参数影响，请将[交互页](图1与表1_参数对照.html)下载到本地再用浏览器打开，也可从[发布页直接下载](https://github.com/kayzenline/finance-paper-replication/releases/download/v1.1.0/parameters.html)。
 3. 核对具体回归样本与系数时，请查看 `tables/sample_3000.csv`、`tables/table1.csv` 以及 `diagnostics/table1_R.csv`。
 4. 若要分辨哪些改变与原文最接近，可先查阅[去重方案](diagnostics/explorer_comparison.csv)，再分析[完整网格](diagnostics/specification_grid.csv.gz)。含 `codes_` 的设定刻意重复统计部分持仓，只供诊断。
 5. 要在固定股票和带宽的条件下查看分母影响，可对照[配对估计](diagnostics/denominator_paired.csv)与[各口径均值、落差和误差](diagnostics/moments.csv)。

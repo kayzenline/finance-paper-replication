@@ -1,12 +1,12 @@
 # 指数基金是否稳定了股价？｜图 1 与表 1 复现
 
-[完整复现包](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/finance-paper-replication-v1.1.0.zip) · [仅下载结果](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/finance-paper-results-v1.1.0.zip) · [阅读报告](output/pdf/图1与表1_复现报告.pdf) · [复现流程与参数](docs/复现步骤与参数.md) · [数据来源](docs/数据来源与核验.md)
+[完整复现包](https://github.com/kayzenline/finance-paper-replication/releases/download/v1.1.0/finance-paper-replication-v1.1.0.zip) · [仅下载结果](https://github.com/kayzenline/finance-paper-replication/releases/download/v1.1.0/finance-paper-results-v1.1.0.zip) · [阅读报告](output/pdf/图1与表1_复现报告.pdf) · [复现流程与参数](docs/复现步骤与参数.md) · [数据清洗与差距](docs/数据清洗流程与核验.md) · [数据来源](docs/数据来源与核验.md)
 
 跨过市值排名第 300 名的门槛后，股票入选沪深 300 的概率和指数基金持股比例怎样变化？本项目用公开数据复算申宇、王博煊、杨青青、毛希林（2026）在《金融研究》发表的[《指数基金是否稳定了股价？——来自断点回归的证据》](http://www.jryj.org.cn/CN/abstract/abstract1584.shtml)第 194 页的图 1 和表 1。
 
 **以报告期末流通 A 股股数为分母，表 1 面板 B 第（3）列估计为 1.4831 个百分点**，双侧 p = 0.0703，95% 置信区间为 [−0.1229, 3.0891]。方向与原文一致，未重现原文的 4.9596 个百分点和 5% 显著性。图 1 和表 1 只检验入选与持股的关系，无法单独判断股价是否更稳定。
 
-本版衡量基金持股相对于可交易 A 股的规模。论文第 192 页没有明确 `Holding%` 使用的股本字段。主方案采用 `100 × 去重被动指数基金持股数 ÷ 期末流通 A 股股数`，保留[上版总股本口径](https://github.com/kayzenline/finance-paper-reproduce/releases/tag/v1.0.0)供同样本比较。自由流通股本另作探索。
+本版衡量基金持股相对于可交易 A 股的规模。论文第 192 页没有明确 `Holding%` 使用的股本字段。主方案采用 `100 × 去重被动指数基金持股数 ÷ 期末流通 A 股股数`，保留[上版总股本口径](https://github.com/kayzenline/finance-paper-replication/releases/tag/v1.0.0)供同样本比较。自由流通股本另作探索。
 
 ## 查看结果
 
@@ -34,17 +34,17 @@
 | 需要的材料 | 入口 |
 |---|---|
 | 论文格式的图表 | [图 1](output/figures/figure1.png) · [对照图](output/figures/figure1_comparison.png) · [表 1](output/figures/table1.png) · [矢量图](output/figures/) · [LaTeX 表格](output/tables/table1.tex) |
-| 复核数据和估计值 | [Excel 工作簿](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/results.xlsx) · [3,000 行样本](output/tables/sample_3000.csv) · [分组点](output/tables/figure1_points.csv) · [回归结果](output/tables/table1.csv) |
-| 更换参数 | [下载离线交互页](https://github.com/kayzenline/finance-paper-reproduce/releases/download/v1.1.0/parameters.html) 后用浏览器打开 · [384 组估计](output/diagnostics/explorer_comparison.csv) · [18,240 组筛查](output/diagnostics/specification_grid.csv.gz) |
-| 追溯差异 | [流通股数核对](output/diagnostics/tradable_source.csv) · [分母检验](output/diagnostics/denominator_check.csv) · [逐期剔除](output/diagnostics/omit_one_period.csv) · [R 独立复算](output/diagnostics/table1_R.csv) · [全部结果目录](output/README.md) |
+| 复核数据和估计值 | [Excel 工作簿](https://github.com/kayzenline/finance-paper-replication/releases/download/v1.1.0/results.xlsx) · [3,000 行样本](output/tables/sample_3000.csv) · [分组点](output/tables/figure1_points.csv) · [回归结果](output/tables/table1.csv) |
+| 更换参数 | [下载离线交互页](https://github.com/kayzenline/finance-paper-replication/releases/download/v1.1.0/parameters.html) 后用浏览器打开 · [384 组估计](output/diagnostics/explorer_comparison.csv) · [18,240 组筛查](output/diagnostics/specification_grid.csv.gz) |
+| 追溯差异 | [数据清洗与差距对照](docs/数据清洗流程与核验.md) · [清洗敏感性表](output/diagnostics/cleaning_sensitivity.csv) · [流通股数核对](output/diagnostics/tradable_source.csv) · [分母检验](output/diagnostics/denominator_check.csv) · [逐期剔除](output/diagnostics/omit_one_period.csv) · [R 独立复算](output/diagnostics/table1_R.csv) · [全部结果目录](output/README.md) |
 
 ## 快速复现
 
-从 [v1.1.0 发布页](https://github.com/kayzenline/finance-paper-reproduce/releases/tag/v1.1.0) 下载完整复现包，解压后进入含 `run.py` 的目录。也可以直接获取同一版源码和数据。
+从 [v1.1.0 发布页](https://github.com/kayzenline/finance-paper-replication/releases/tag/v1.1.0) 下载完整复现包，解压后进入含 `run.py` 的目录。也可以直接获取同一版源码和数据。
 
 ```bash
-git clone --depth 1 --branch v1.1.0 https://github.com/kayzenline/finance-paper-reproduce.git
-cd finance-paper-reproduce
+git clone --depth 1 --branch v1.1.0 https://github.com/kayzenline/finance-paper-replication.git
+cd finance-paper-replication
 ```
 
 **只核对已发布的结果**　完整包和结果包都可以运行第一条命令，用 Python 标准库从逐股持股数、报告期末流通 A 股股数与排名复算图表及分母差异。第二条命令在完整包或仓库中运行，还会检查输入快照和参数试验。
