@@ -45,9 +45,9 @@ SPECS = [
     Spec("last14", "上一轮名单，仅后 14 期", stage="last", paired14=True),
     Spec("tails", "两指数各取 100 只后重排", tails=True),
     Spec("mixed", "本期 300 与上轮 500 去重", stage="mixed"),
-    Spec("new", "只把新入沪深 300 记为 1", treatment="new"),
-    Spec("up", "只把调样前 500 转入 300 记为 1", treatment="up"),
-    Spec("last_up", "只把上轮 500 转入本期 300 记为 1", treatment="last_up"),
+    Spec("new", "只把新入沪深 300 记为 1（全池含留任，对照组混入老成分）", treatment="new"),
+    Spec("up", "只把调样前 500 转入 300 记为 1（全池含留任，对照组混入老成分）", treatment="up"),
+    Spec("last_up", "只把上轮 500 转入本期 300 记为 1（全池含留任，对照组混入老成分）", treatment="last_up"),
     Spec("st_cutoff", "剔除考察截止日 ST 后重排", screen="st_cutoff"),
     Spec("st_year", "剔除考察期曾 ST 后重排", screen="st_year"),
     Spec("st_effective", "剔除生效日 ST 后重排", screen="st_effective"),
@@ -80,7 +80,13 @@ SPECS = [
     Spec("free", "自由流通股分母", denominator="free"),
     Spec("broad_free", "增强基金和自由流通股分母", number="broad", denominator="free"),
     Spec("joint_free", "组合设定和自由流通股分母", metric="mv_joint", boundary="gap", denominator="free"),
+    Spec("em_listed", "东财去重被动持仓（补回 Wind 缺失基金）", number="em_passive"),
+    Spec("em_free", "东财去重被动持仓 + 自由流通股分母", number="em_passive", denominator="free"),
+    Spec("em_broad_free", "东财去重宽口径 + 自由流通股分母", number="em_broad", denominator="free"),
+    Spec("em_joint_free", "探索：东财去重被动 + 自由流通 + 组合设定", metric="mv_joint", boundary="gap", number="em_passive", denominator="free"),
 ]
+
+HEADLINE = ("base", "free", "broad_free", "em_listed", "em_free", "em_broad_free", "joint")
 
 
 def sample(u, spec):
@@ -161,6 +167,7 @@ def summaries(spec, window, valid, points, values, results, base):
     pairs = set(zip(base.period, base.code))
     r = results[-1]
     lower, upper = jump_bounds(window)
+    mid = valid[valid["rank"].between(257, 344)].holding
     return dict(
         **asdict(spec),
         periods=window.period.nunique(),
@@ -175,6 +182,11 @@ def summaries(spec, window, valid, points, values, results, base):
         mismatch=int((valid.treatment != valid["T"]).sum()),
         firms=valid.code.nunique(),
         mean=valid.holding.mean(),
+        n44=len(mid),
+        mean44=float(mid.mean()),
+        sd44=float(mid.std()),
+        min44=float(mid.min()),
+        max44=float(mid.max()),
         **values,
         jump_min=lower,
         jump_max=upper,
@@ -191,15 +203,31 @@ def summaries(spec, window, valid, points, values, results, base):
     )
 
 
-def checks(u, pool, audit):
+def checks(u, pool, audit, t2):
     w = pool[pool.window]
     mid = w[w["rank"].between(257, 344)]
+    ok_f = pool.free.gt(0) & ~pool.free_over_100_all
+    em_ratio = w.passive / w.em_passive
     return dict(
         **audit,
         current_n=len(pool),
         firms=int(w.code.nunique()),
         passive_max=float(pool.holding.max()),
         broad_max=float((100 * pool.broad / pool.listed_a).max()),
+        em_listed_max=float((100 * pool.em_passive / pool.listed_a).max()),
+        free_max_window=float((100 * w.passive / w.free).max()),
+        broad_free_max_window=float((100 * w.broad / w.free).max()),
+        em_free_max_window=float((100 * w.em_passive / w.free).max()),
+        em_broad_free_max_window=float((100 * w.em_broad / w.free).max()),
+        free_max_valid_all=float((100 * pool.loc[ok_f, "passive"] / pool.loc[ok_f, "free"]).max()),
+        em_free_max_valid_all=float((100 * pool.loc[ok_f, "em_passive"] / pool.loc[ok_f, "free"]).max()),
+        wind_free_gt_listed_a=int(pool.wind_free_gt_listed_a.sum()),
+        free_over_100_all=int(pool.free_over_100_all.sum()),
+        free_missing_window=int(w.free.isna().sum()),
+        wind_vs_em_mean_ratio=float(em_ratio.mean()),
+        wind_vs_em_median_ratio=float(em_ratio.median()),
+        wind_below_em_99pct=int((em_ratio < 0.99).sum()),
+        wind_above_em_101pct=int((em_ratio > 1.01).sum()),
         balanced_upper=float(pool.groupby(["period", "post"]).holding.nlargest(100).mean()),
         paper_bin_mean=float(DOTS.paper_y.mean()),
         paper_jump=PAPER_JUMP,
@@ -208,10 +236,84 @@ def checks(u, pool, audit):
         min44=float(mid.holding.min()),
         max44=float(mid.holding.max()),
         n44=len(mid),
+        table2_moments=t2,
         hold_missing_old=int(u[u.post.eq(0)].passive.isna().sum()),
         changed_codes=int(pool.code.ne(pool.review_code).sum()),
         discrepancy_over_1pct=int((w.wind_a / w.public_a - 1).abs().gt(0.01).sum()),
     )
+
+
+def placebo_scan(u):
+    spec_map = {s.case: s for s in SPECS}
+    rows = []
+    for case in ("base", "joint", "last_joint", "before_joint"):
+        sp = spec_map[case]
+        pool, _, _ = sample(u, sp)
+        pool = pool.dropna(subset=["holding", "float_lag"]).copy()
+        for c in (250, 260, 270, 280, 290, 295, 298, 300, 302, 305, 310, 320, 330):
+            sub = pool[pool["rank"].between(c - 100, c + 100)].copy()
+            sub["x"] = c - sub["rank"]
+            sub["T"] = sub.x.ge(0).astype(int)
+            for p_ord, h_val in ((1, 40.0), (3, float(ARTICLE.loc[3, "h"]))):
+                r = estimate(sub, 3, h_val, sp.boundary, p_ord)
+                rows.append(
+                    dict(
+                        case=case,
+                        cutoff=c,
+                        p=p_ord,
+                        h=h_val,
+                        eff_n=r["eff_n"],
+                        A=r["A"],
+                        A_z=r["A_z"],
+                        A_p=r["A_p"],
+                        RF=r["RF"],
+                        B=r["B"],
+                        B_p=r["B_p"],
+                    )
+                )
+    return pd.DataFrame(rows)
+
+
+def transition_risk_set(base):
+    rows = []
+    for label, mask in [
+        ("before_eq_500", base.before.eq(500)),
+        ("last_eq_500", base["last"].eq(500)),
+        ("before_ne_300", base.before.ne(300)),
+    ]:
+        sub = base[mask].copy()
+        sub["treatment"] = sub.post.eq(300).astype(int)
+        for c in (240, 250, 260, 270, 280, 300):
+            g = sub[sub["rank"].between(c - 100, c + 100)].copy()
+            g["x"] = c - g["rank"]
+            g["T"] = g.x.ge(0).astype(int)
+            left_n = int(g["x"].between(0, 19).sum())
+            right_n = int(g["x"].between(-20, -1).sum())
+            left_p = float(g.loc[g["x"].between(0, 19), "treatment"].mean()) if left_n else np.nan
+            right_p = float(g.loc[g["x"].between(-20, -1), "treatment"].mean()) if right_n else np.nan
+            for h_val in (30.0, 40.0):
+                rec = dict(
+                    risk_set=label,
+                    cutoff=c,
+                    p=1,
+                    h=h_val,
+                    n=len(g),
+                    n_treated=int(g["treatment"].sum()),
+                    left_20_rate=left_p,
+                    right_20_rate=right_p,
+                    A=np.nan,
+                    A_z=np.nan,
+                    A_p=np.nan,
+                    RF=np.nan,
+                    status="ok",
+                )
+                try:
+                    r = estimate(g, 3, h_val, "rank", 1)
+                    rec.update(eff_n=r["eff_n"], A=r["A"], A_z=r["A_z"], A_p=r["A_p"], RF=r["RF"])
+                except Exception as exc:
+                    rec.update(eff_n=0, status=f"skip:{type(exc).__name__}")
+                rows.append(rec)
+    return pd.DataFrame(rows)
 
 
 def save(frame, name, directory=TABLES):
@@ -221,7 +323,7 @@ def save(frame, name, directory=TABLES):
 
 def run_analysis(u, audit):
     rows, fits, points, curves, extra = [], [], [], [], []
-    release = {}
+    release, t2 = {}, {}
     base, window, valid = sample(u, SPECS[0])
     require(len(window) == len(valid) == 3000, "主样本持仓或控制项不完整")
     require(base.pool_n.eq(800).all(), "本期名单不足 800 只")
@@ -229,10 +331,15 @@ def run_analysis(u, audit):
         pool, full, good = sample(u, spec)
         dots, line, fig = figure(good)
         results = [estimate(good, j, ARTICLE.loc[j, "h"], spec.boundary) for j in (1, 2, 3)]
-        rows.append(summaries(spec, full, good, dots, fig, results, valid))
+        summary_row = summaries(spec, full, good, dots, fig, results, valid)
+        rows.append(summary_row)
         fits.extend(dict(case=spec.case, rule="published_h", **r) for r in results)
-        if spec.case in ("base", "joint"):
+        if spec.case in HEADLINE:
             release[spec.case] = good
+            t2[spec.case] = {
+                k: float(summary_row[k]) if k != "n44" else int(summary_row[k])
+                for k in ("n44", "mean44", "sd44", "min44", "max44")
+            }
             points.append(dots.assign(case=spec.case))
             curves.append(line.assign(case=spec.case))
             for j in (1, 2, 3):
@@ -258,13 +365,15 @@ def run_analysis(u, audit):
     public_moments(release)
     save(pd.DataFrame(fits), "table1")
     save(pd.DataFrame(extra), "appendix9")
+    save(placebo_scan(u), "placebo_cutoffs")
+    save(transition_risk_set(base), "transition_rdd")
     save(
         pd.concat(points).merge(DOTS[["bin", "paper_x", "paper_y"]], on="bin", validate="m:1"), "figure1_points"
     )
     save(pd.concat(curves), "figure1_curves")
     save(period_checks(u, base), "periods")
     save(flow_counts(u, base), "flows")
-    summary = checks(u, base, audit)
+    summary = checks(u, base, audit, t2)
     (TABLES / "summary.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8"
     )

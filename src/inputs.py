@@ -140,8 +140,7 @@ def periods(frame, field):
 
 def positions(archive, info, passive):
     cols = ["调样期", "报告期", "代码", "股票代码", "持股数量万股"]
-    if passive:
-        cols.append("是否ETF联接基金")
+    cols.append("是否ETF联接基金" if passive else "名称")
     with archive.open(info) as stream:
         frame = pd.read_csv(stream, usecols=cols, encoding="utf-8-sig", low_memory=False)
     x = periods(frame, "调样期")
@@ -150,6 +149,12 @@ def positions(archive, info, passive):
         require(x.是否ETF联接基金.isin(["是", "否"]).all(), "ETF 联接标识缺失")
         audit["feeder"] = int(x.是否ETF联接基金.eq("是").sum())
         x = x[x.是否ETF联接基金.eq("否")]
+    else:
+        require(x["名称"].notna().all(), "增强基金名称缺失")
+        is_feeder = x["名称"].astype(str).str.contains("联接", na=False)
+        audit["feeder"] = int(is_feeder.sum())
+        audit["feeder_funds"] = sorted(x.loc[is_feeder, "代码"].unique().tolist())
+        x = x[~is_feeder]
     x = x[x.股票代码.str.fullmatch(TICKER)].copy()
     x["code"] = x.股票代码.str[:6]
     require(not x.duplicated(KEY + ["代码"]).any(), "同一基金、报告期、股票出现重复持仓")
@@ -200,7 +205,12 @@ def read_exports(index_path, raw_path):
         require(funds.isdisjoint(more), "被动与增强基金期重复")
         for df in (shares[KEY + ["wind_a", "wind_free"]], p, e):
             u = u.merge(df, on=KEY, how="left", validate="1:1")
+        em = pd.read_parquet(SOURCES / "em_holdings.parquet")
+        for col in ("em_passive", "em_broad", "em_enhanced", "em_incl_feeder"):
+            em[col] = em[col] / 1e4  # convert shares to 10,000 shares, matching Wind
+        u = u.merge(em[KEY + ["em_passive", "em_broad"]], on=KEY, how="left", validate="1:1")
         require(u.loc[u.post.gt(0), "passive"].notna().all(), "本期成分缺少被动基金持股数据")
+        require(u.loc[u.post.gt(0), ["em_passive", "em_broad"]].notna().all().all(), "本期成分缺少东财补全持仓")
         print("Wind 三个时点的沪深 300 名单已核对，正在分块读取 CSMAR 日行情", flush=True)
         daily = csmar(archive, infos["TRDNEW_Daly.csv"], set(u.review_code) | set(u.code))
     return u, daily, audit

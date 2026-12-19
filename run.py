@@ -39,7 +39,7 @@ def main():
         panel = market_panel(u, daily)
         run_analysis(panel, audit)
     else:
-        print("公开复核模式，仅重算图 1、表 1 两套方案的固定带宽点估计，并从汇总表绘制报告。")
+        print("公开复核模式，重算图 1、表 1 七套核心方案的固定带宽点估计，并从汇总表绘制报告。")
     verify()
     from src.report import render
 

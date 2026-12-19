@@ -101,7 +101,8 @@ def market_panel(u, cs):
     d.loc[d.period.eq("2017-12-31") & d.code.eq("600074"), "st_report"] = True
     d["fallback"] = ~d.wind_a.gt(0)
     d["listed_a"] = d.wind_a.where(~d.fallback, d.public_a)
-    d["free"] = d.wind_free.where(d.wind_free.gt(0), d.public_free)
+    d["free_raw"] = d.wind_free.where(d.wind_free.gt(0), d.public_free)
+    d["wind_free_gt_listed_a"] = d.wind_free.gt(d.listed_a)
     d["holding"] = 100 * d.passive / d.listed_a
     # An absent enhanced record makes no contribution to the alternative sum.
     # The principal passive numerator is never zero-imputed.
@@ -109,5 +110,8 @@ def market_panel(u, cs):
     require(d[["mv_base", "float_lag", "listed_a"]].gt(0).all().all(), "主方案存在非正市值或股数")
     post = d[d.post.gt(0)]
     require(post.holding.between(0, 100).all(), "主样本持股比超界")
-    d["free"] = d.free.where(d.free.gt(0) & d.free.le(d.listed_a))
+    d["free"] = d.free_raw.where(d.free_raw.gt(0) & d.free_raw.le(d.listed_a))
+    d["free_over_100_all"] = d.free.gt(0) & (
+        (100 * d.passive / d.free > 100) | (100 * d.em_broad / d.free > 100)
+    )
     return d

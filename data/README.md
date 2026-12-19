@@ -10,7 +10,7 @@
 |---|---|
 | `指数身份.zip` | 同花顺 iFinD 的 CSI300、CSI500 文件夹，文件名末尾含调样期。读取“成分列表”的证券代码和纳入日期。共 50 张表，在论文区间内 30 张。忽略表尾来源和历史简称。 |
 | `原始数据.zip` 中的 `CSI300.xlsx` | Wind 的 `pre_lag`、`pre`、`CSI300` 分别核对上轮、调样前、本期调样后沪深 300。首期无 `pre_lag`。 |
-| `passive_shares.csv`、`enhanced_shares.csv` | Wind 的调样期、报告期、基金代码、证券代码和持股数量（万股）。主方案仅用被动指数基金，并要求“是否ETF联接基金”为“否”。增强基金只作对照。 |
+| `passive_shares.csv`、`enhanced_shares.csv` | Wind 的调样期、报告期、基金代码、名称、证券代码和持股数量（万股）。被动基金要求“是否ETF联接基金”为“否”；增强基金现已同步剔除 `名称` 含“联接”的记录（`003876.OF`，735 行）。 |
 | `totalshare_all.xlsx` | 优先采用 Wind 报告期末的“A股流通股本（万股）”。自由流通股本单独检验。 |
 | `TRDNEW_Daly.csv` | CSMAR 的 `Trdsta` 判断历史 ST，`Dnshrtrd` 区分成交与停牌。用 `Dsmvosd` 和 `Dsmvtl3` 检验不同市值定义，原表含零成交的工作日。 |
 
@@ -26,9 +26,10 @@
 
 ## 复核材料
 
-- [清洗对照](../output/tables/cleaning.csv)逐行保留 39 组[方案定义](../src/analysis.py)。`stage` 为名单日期，`metric` 为排序市值，`boundary` 为断点编码，`number` 和 `denominator` 为分子与分母，`lag` 为上月末流通市值。`base` 为主方案，`joint` 为推测方案。`raw_only` 仅用两份压缩包内的市值、股本、持仓和本期名单，按 CSMAR 总市值 3 排名后保留 Wind 分母完整记录。
-- [回归结果](../output/tables/table1.csv)包含 117 组固定带宽及 6 组自动带宽估计。另有 [6 组附表 9 检验](../output/tables/appendix9.csv)，参照[期刊附录](sources/论文附录.pdf)。每次均与独立加权最小二乘计算的两个跳跃交叉核对。
-- [公开复核](../src/replay.py)用 `rank_means.csv` 重算图形和第（1）列。其余列用 `controls.npz` 内的加权交叉乘积 `[X'WX, X'WD, X'WY]` 解正规方程，X 包含断点两侧多项式及相应控制项。均不含个股标识。逐股样本、换组明细及旧名单窗口仅输出到本地。
+- [清洗对照](../output/tables/cleaning.csv)逐行保留 43 组[方案定义](../src/analysis.py)，并附表 2 对应的 `±44` 统计矩（`n44/mean44/sd44/min44/max44`）。`em_listed`、`em_free`、`em_broad_free` 与 `em_joint_free` 为补回东财去重持仓后的对照。
+- [回归结果](../output/tables/table1.csv)包含 129 组固定带宽及 21 组自动带宽估计（覆盖全部 7 套核心方案），另有 [21 组附表 9 检验](../output/tables/appendix9.csv)，参照[期刊附录](sources/论文附录.pdf)。
+- [安慰剂断点](../output/tables/placebo_cutoffs.csv)、[升组风险集检验](../output/tables/transition_rdd.csv)与[全 A 股缓冲带检验](../output/tables/all_ashare_buffer.csv)（由可选脚本 `tools/all_ashare_buffer_audit.py` 生成）仅含汇总统计，不含个股标识。
+- [公开复核](../src/replay.py)覆盖 7 套核心方案（`base`、`free`、`broad_free`、`em_listed`、`em_free`、`em_broad_free`、`joint`），共 42 个固定带宽点估计；图 1 组均值按 `n` 加权计算，以正确处理 `free` 缺失 2 行的情形。
 
 ## 仓库所附公开快照
 
@@ -39,3 +40,4 @@
 | `sources/before.parquet` | [BaoStock](http://baostock.com/) 的调样前快照及首期的上一轮名单，共 16 组，每组 800 只。 |
 | `sources/daily.parquet` | [Hikyuu 日行情](https://huggingface.co/datasets/kinokokkaa/ashare-shsz-market-data/tree/b6743cfbd45a92fa17c55e542c9a028688d4ecd1)及[新浪历史行情](https://money.finance.sina.com.cn/corp/go.php/vMS_MarketHistory/stockid/600000.phtml)补录。1,346 个代码，2,771,429 条不复权收盘价。 |
 | `sources/share_events.parquet` | [东方财富股本变动](https://emweb.securities.eastmoney.com/PC_HSF10/EquityCapital/Index?type=web&code=SH600000)共 39,594 条。取不晚于目标日的最后记录。`ashares` 为 A 股总股数，`tradable` 为流通 A 股数，`freefloat` 为自由流通股数，单位为股。 |
+| `sources/em_holdings.parquet` | 东方财富全市场半年报/年报去重基金持仓汇总（取自本仓库 `main` 分支 `direct_holdings.parquet`，12,000 行，0 缺失，单位在读入时由股转为万股）。仅用于补回 Wind 缺失的 2,250 个期-基金对对照，不替换 Wind 主方案。 |

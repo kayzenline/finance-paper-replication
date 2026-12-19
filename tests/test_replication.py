@@ -90,6 +90,17 @@ class ReleasedResults(TestCase):
             self.assertGreater(specs.loc[k, "jump"], 0)
         self.assertEqual(specs.loc["st_cutoff", "new_in_window"], 0)
         self.assertEqual(specs.loc["base", "B3"], specs.loc["st_cutoff", "B3"])
+        self.assertLess(specs.loc["broad_free", "B3_p"], 0.05)
+        self.assertLess(specs.loc["em_free", "B3_p"], 0.05)
+        self.assertEqual(specs.loc["free", "n44"], 1320)
+        self.assertEqual(specs.loc["em_free", "n44"], 1320)
+        # Verify placebo & risk-set diagnostic tables exist and have expected structure
+        pl = pd.read_csv(TABLES / "placebo_cutoffs.csv")
+        self.assertTrue({"base", "joint", "last_joint", "before_joint"} <= set(pl.case))
+        tr = pd.read_csv(TABLES / "transition_rdd.csv")
+        self.assertTrue({"before_eq_500", "last_eq_500", "before_ne_300"} <= set(tr.risk_set))
+        ab = pd.read_csv(TABLES / "all_ashare_buffer.csv")
+        self.assertTrue({"buffer_prob", "rd_check", "uncond_prob"} <= set(ab.section))
 
     def test_membership_and_coverage(self):
         p = pd.read_csv(TABLES / "periods.csv")
@@ -121,6 +132,13 @@ class ReleasedResults(TestCase):
         summary = json.loads((TABLES / "summary.json").read_text(encoding="utf-8"))
         self.assertLess(summary["passive_max"], summary["broad_max"])
         self.assertLess(summary["broad_max"], 22.3128)
+        self.assertGreater(summary["free_max_valid_all"], 22.3128)
+        self.assertEqual(summary["enhanced"]["feeder"], 735)
+        self.assertEqual(summary["enhanced"]["feeder_funds"], ["003876.OF"])
+        self.assertEqual(summary["wind_free_gt_listed_a"], 1)
+        self.assertEqual(summary["free_over_100_all"], 1)
+        self.assertEqual(summary["free_missing_window"], 2)
+        self.assertLess(summary["wind_vs_em_mean_ratio"], 0.8)
         self.assertLess(summary["balanced_upper"], summary["paper_bin_mean"])
         self.assertEqual(summary["changed_codes"], 1)
 
