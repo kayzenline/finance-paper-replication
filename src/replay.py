@@ -1,4 +1,4 @@
-"""Recalculate the two headline specifications without publishing individual records."""
+"""Recalculate the headline specifications from released rank aggregates without individual records."""
 
 import json
 
@@ -10,13 +10,12 @@ from .model import controls, running
 
 TABLES = ROOT / "output/tables"
 CASES = {
-    "base": "rank",
-    "free": "rank",
-    "broad_free": "rank",
-    "em_listed": "rank",
     "em_free": "rank",
+    "broad_free": "rank",
     "em_broad_free": "rank",
-    "joint": "gap",
+    "free": "rank",
+    "em_listed": "rank",
+    "base": "rank",
 }
 
 
@@ -37,7 +36,7 @@ def public_moments(samples):
             n=("code", "size"), D=("treatment", "mean"), holding=("holding", "mean")
         )
         require(len(group) == 200, "名次应覆盖第 201 至 400 名")
-        require(group.n.between(14, 15).all(), "单一名次样本数异常")
+        require(group.n.eq(15).all(), f"{case} 单一名次样本数不足 15")
         means.append(group.assign(case=case))
         x = running(a, CASES[case])
         for j in (2, 3):
@@ -68,7 +67,6 @@ def recalculate(data, boundary, h, key, stored):
 
 
 def plot_from_means(data):
-    # Use a plain weighted polynomial in ascending powers, separate from the microdata fit.
     z = data["rank"].to_numpy() - 300
     n = data["n"].to_numpy(float)
     y = data["holding"].to_numpy(float)
@@ -104,7 +102,7 @@ def verify(tables=TABLES):
         for case, boundary in CASES.items():
             q = rank[rank.case.eq(case)].sort_values("rank")
             np.testing.assert_array_equal(q["rank"], np.arange(201, 401))
-            require(q.n.between(14, 15).all(), "名次频数异常")
+            require(q.n.eq(15).all(), f"{case} 名次频数异常")
             dots, curve = plot_from_means(q)
             np.testing.assert_allclose(dots, pts[pts.case.eq(case)].holding, atol=1e-10, rtol=0)
             np.testing.assert_allclose(curve, lines[lines.case.eq(case)].holding, atol=1e-10, rtol=0)

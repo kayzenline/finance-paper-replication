@@ -174,7 +174,7 @@ def csmar(archive, info, codes):
             stream, usecols=cols, dtype={"Stkcd": str}, encoding="utf-8-sig", chunksize=300_000
         )
         for x in chunks:
-            t = x[x.Trddt.between("2012-11-01", "2020-12-31") & x.Stkcd.isin(codes)]
+            t = x[x.Trddt.between("2012-11-01", "2021-05-31") & x.Stkcd.isin(codes)]
             if len(t):
                 parts.append(t)
     d = pd.concat(parts, ignore_index=True).rename(columns={"Stkcd": "code", "Trddt": "date"})

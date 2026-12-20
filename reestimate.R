@@ -8,12 +8,11 @@ ref <- read.csv("data/reference/table1.csv")
 stopifnot(nrow(pool)==12000, all(table(pool$period)==800), !anyDuplicated(pool[c("period","code")]))
 run_case <- function(case) {
     p <- pool
-    is_joint <- case == "joint"
-    p$size <- if(is_joint) p$mv_joint else p$mv_base
+    p$size <- p$mv_base
     p <- p[order(p$period, -p$size, p$review_code),]
     p$r <- rep(1:800, 15)
     a <- p[p$r>=201 & p$r<=400,]
-    stopifnot(nrow(a)==3000, all(a$r==if(is_joint) a$rank_joint else a$rank))
+    stopifnot(nrow(a)==3000, all(a$r==a$rank))
     num <- switch(case,
                   broad_free = a$broad,
                   em_listed = a$em_passive,
@@ -21,16 +20,14 @@ run_case <- function(case) {
                   em_broad_free = a$em_broad,
                   a$passive)
     den <- if(grepl("free", case)) a$free else a$listed_a
-    keep <- !is.na(num) & !is.na(den) & den > 0
-    a <- a[keep,]
-    y <- 100 * num[keep] / den[keep]
+    stopifnot(all(!is.na(num) & !is.na(den) & den > 0))
+    y <- 100 * num / den
     d <- as.integer(a$post==300)
     x <- 300-a$r
     graph <- rdplot(y=y, x=x, c=0, p=3, h=100, kernel="tri", nbins=c(10,10),
                     binselect="es", masspoints="adjust", hide=TRUE)
     dots <- rev(graph$vars_bins$rdplot_mean_y)
     jump <- graph$coef[1,2]-graph$coef[1,1]
-    if(is_joint) x <- x+(x>=0)
     v <- as.numeric(scale(log(a$size)))
     f <- as.numeric(scale(log(a$float_lag)))
     cov <- cbind(v, v^2, v^3, f)
@@ -53,4 +50,4 @@ run_case <- function(case) {
     print(results, digits=8, row.names=FALSE)
     stopifnot(error < 1e-7)
 }
-for(case in c("base","free","broad_free","em_listed","em_free","em_broad_free","joint")) run_case(case)
+for(case in c("em_free","broad_free","em_broad_free","free","em_listed","base")) run_case(case)
